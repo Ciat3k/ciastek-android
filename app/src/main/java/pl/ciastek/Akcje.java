@@ -356,6 +356,11 @@ final class Akcje {
         }
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        int swoja = Tekst.glosnoscCiastka(k, u.glosnosc());
+        if (swoja > 0) {
+            u.ustaw("glosnosc", swoja);
+            return "Mówię teraz na " + swoja + " procent";
+        }
         if ((m = Pattern.compile("(?:ustaw |zrób )?głośność (?:na )?(.+)").matcher(k)).matches() && Tekst.liczba(m.group(1)) >= 0) {
             int p = Math.min(100, Tekst.liczba(m.group(1)));
             am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * p / 100f), AudioManager.FLAG_SHOW_UI);

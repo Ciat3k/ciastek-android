@@ -267,6 +267,17 @@ final class Tekst {
                 + "nawiguj|prowadź|przypomnij|minutnik|budzik|ustaw budzik|otwórz stronę|wejdź na stronę)( .*)?");
     }
 
+    /** "mów głośniej", "mów na 50 procent", "twoja głośność na 80". Zwraca nową głośność albo -1, gdy nie o to chodzi. */
+    static int glosnoscCiastka(String k, int teraz) {
+        Matcher m = Pattern.compile("(?:ciastek )?(?:mów|gadaj|odzywaj się)(?: do mnie)?(?: trochę| dużo)? (głośniej|ciszej)(?: .{0,12})?").matcher(k);
+        if (m.matches()) return Math.max(10, Math.min(250, teraz + (m.group(1).equals("ciszej") ? -1 : 1) * (k.contains("dużo") ? 60 : 30)));
+        m = Pattern.compile("(?:mów|gadaj) (?:z głośnością |głośnością )?(?:na )(.+)|(?:ustaw )?(?:twoj\\S+|swoj\\S+) głośność (?:na )?(.+)|"
+                + "(?:ustaw )?głośność (?:twojego głosu|swojego głosu|ciastka) (?:na )?(.+)").matcher(k);
+        if (!m.matches()) return -1;
+        int v = liczba(m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3));
+        return v <= 0 ? -1 : Math.max(10, Math.min(250, v));
+    }
+
     /** Co Ciastek ma zrobić. "" = samo imię albo powitanie, null = to nie do niego. */
     static String komenda(String t, boolean rozmowa, boolean spi) {
         String k = poImieniu(t, rozmowa), cale = male(t).trim();

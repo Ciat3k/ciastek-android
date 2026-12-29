@@ -141,6 +141,7 @@ public final class MainActivity extends Activity {
         TextView ktory = tekst(k, "Klikaj, aż trafisz na głos, który Ci pasuje. Męskie i damskie są wymieszane.", 14, false);
         przycisk(k, "Następny głos", v -> ktory.setText(glos.nastepny()));
         przycisk(k, "Posłuchaj próbki", v -> glos.probka());
+        suwak(k, "glosnosc", 10, 250, u.glosnosc(), v -> "Głośność Ciastka: " + v + "%");
         suwak(k, "tempo", 60, 180, u.tempo(), v -> "Szybkość mówienia: " + v + "%");
         suwak(k, "wysokosc", 60, 190, u.wysokosc(), v -> "Wysokość głosu: " + v + "%");
         przycisk(k, "Pobierz głosy w telefonie", v -> otworz(new Intent("com.android.settings.TTS_SETTINGS")));

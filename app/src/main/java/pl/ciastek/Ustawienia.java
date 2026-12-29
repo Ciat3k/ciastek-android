@@ -20,6 +20,8 @@ final class Ustawienia {
     int wielkosc() { return p.getInt("wielkosc", 110); }
     int cisza() { return p.getInt("cisza", 13); }
     int wysokosc() { return p.getInt("wysokosc", 125); }
+    /** Głośność samego Ciastka. 100 = tak głośno jak multimedia, więcej = podgłośniony. */
+    int glosnosc() { return p.getInt("glosnosc", 100); }
     int tempo() { return p.getInt("tempo", 108); }
     boolean nagranie() { return p.getBoolean("nagranie", true); }
     String glos() { return p.getString("glos", ""); }

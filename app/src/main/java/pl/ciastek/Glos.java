@@ -2,6 +2,8 @@ package pl.ciastek;
 
 import android.content.Context;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.audiofx.LoudnessEnhancer;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
@@ -22,11 +24,14 @@ final class Glos {
     private final Sluchacz sluchacz;
     private final Ustawienia u;
     private int nr;
+    private final int sesja;
+    private LoudnessEnhancer wzmacniacz;
     private String ustawiony = "";
 
     Glos(Context c, Ustawienia u, Sluchacz sluchacz) {
         this.u = u;
         this.sluchacz = sluchacz;
+        sesja = ((AudioManager) c.getSystemService(Context.AUDIO_SERVICE)).generateAudioSessionId();
         tts = new TextToSpeech(c, stan -> {
             if (stan != TextToSpeech.SUCCESS) {
                 Dziennik.pisz("Synteza mowy nie działa, kod " + stan);
@@ -110,7 +115,25 @@ final class Glos {
         tts.setSpeechRate(tempo);
         tts.setPitch(wysokosc);
         wKolejce.incrementAndGet();
-        if (tts.speak(tekst, TextToSpeech.QUEUE_ADD, new Bundle(), "c" + nr++) != TextToSpeech.SUCCESS) koniecJednego();
+        if (tts.speak(tekst, TextToSpeech.QUEUE_ADD, glosnosc(), "c" + nr++) != TextToSpeech.SUCCESS) koniecJednego();
+    }
+
+    /** Głośność tylko dla jego głosu. Multimediów nie rusza. */
+    private Bundle glosnosc() {
+        int g = u.glosnosc();
+        Bundle b = new Bundle();
+        b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.min(1f, g / 100f));
+        if (sesja > 0) b.putInt(TextToSpeech.Engine.KEY_PARAM_SESSION_ID, sesja);
+        try {
+            if (g > 100 && wzmacniacz == null && sesja > 0) wzmacniacz = new LoudnessEnhancer(sesja);
+            if (wzmacniacz != null) {
+                wzmacniacz.setTargetGain(g > 100 ? (int) Math.round(2000 * Math.log10(g / 100.0)) : 0);
+                wzmacniacz.setEnabled(g > 100);
+            }
+        } catch (RuntimeException e) {
+            Dziennik.pisz("Podgłaśnianie nie działa: " + e);
+        }
+        return b;
     }
 
     boolean mowi() { return wKolejce.get() > 0; }
@@ -123,5 +146,6 @@ final class Glos {
 
     void zamknij() {
         if (tts != null) tts.shutdown();
+        if (wzmacniacz != null) wzmacniacz.release();
     }
 }
