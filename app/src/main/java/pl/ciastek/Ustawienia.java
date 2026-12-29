@@ -29,6 +29,7 @@ final class Ustawienia {
     boolean rozmowy() { return p.getBoolean("rozmowy", true); }
     boolean ukrywanie() { return p.getBoolean("ukrywanie", true); }
     boolean dokladniej() { return p.getBoolean("dokladniej", true); }
+    boolean spacer() { return p.getBoolean("spacer", false); }
     boolean dymek() { return p.getBoolean("dymek", true); }
 
     void ustaw(String nazwa, String v) { p.edit().putString(nazwa, v).apply(); }

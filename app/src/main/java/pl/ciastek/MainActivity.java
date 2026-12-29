@@ -148,6 +148,7 @@ public final class MainActivity extends Activity {
 
         k = karta("Wygląd");
         suwak(k, "wielkosc", 70, 240, u.wielkosc(), v -> "Wielkość: " + v);
+        przelacznik(k, "Czasem sam spaceruje po dole ekranu", u.spacer(), v -> u.ustaw("spacer", v));
         przelacznik(k, "Dymek z tekstem", u.dymek(), v -> u.ustaw("dymek", v));
 
         k = karta("Pamięć rozmów");

@@ -82,6 +82,10 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 widok.polecenie("spij");
             }
             mikrofon();
+            if (u.spacer() && teraz() > nastepnySpacer) {
+                nastepnySpacer = teraz() + 200_000 + (long) (Math.random() * 220_000);
+                if (!spi && !zajety() && teraz() > rozmowaDo && ekranWlaczony) zacznijSpacer();
+            }
             zapamietajRozmowe();
             h.postDelayed(this, 3000);
         }
@@ -116,6 +120,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         }
         if (postawiony) {                                           // zmiana ustawień w trakcie działania
             gemini.klucz = u.klucz();
+            koniecSpaceru(false);
             rozmiar();
             mikrofon();
             return START_NOT_STICKY;
@@ -214,7 +219,8 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
 
     @Override public void onConfigurationChanged(Configuration k) {
         super.onConfigurationChanged(k);
-        if (postawiony) {                                            // obrót ekranu albo złożenie tabletu
+        if (postawiony) {
+            koniecSpaceru(false);                                    // obrót ekranu albo złożenie tabletu
             ustawMiejsce();
             odswiezOkno();
         }
@@ -267,7 +273,79 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         });
     }
 
+    // ----- spacer po dole ekranu -----
+
+    /** Kolejne miejsca, do których idzie: na dół, do lewej krawędzi, do prawej i z powrotem na swoje miejsce. */
+    private final java.util.ArrayDeque<Point> trasa = new java.util.ArrayDeque<>();
+    private long krok, nastepnySpacer = SystemClock.elapsedRealtime() + 240_000;
+    private float spacerX, spacerY;
+    private final Runnable idz = this::idz;
+
+    private void zacznijSpacer() {
+        if (ukryty || !trasa.isEmpty()) return;
+        if (duzy) {
+            duzy = false;
+            rozmiar();
+        }
+        Point e = rozmiarEkranu();
+        int id = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+        int dol = e.y - Math.round(okno.height * .93f) - (id > 0 ? getResources().getDimensionPixelSize(id) : 0);
+        spacerX = okno.x;
+        spacerY = dolY;
+        trasa.add(new Point(okno.x, dol));
+        trasa.add(new Point(0, dol));
+        trasa.add(new Point(e.x - okno.width, dol));
+        trasa.add(new Point(okno.x, dol));
+        trasa.add(new Point(okno.x, dolY));
+        krok = SystemClock.uptimeMillis();
+        h.removeCallbacks(idz);
+        h.post(idz);
+    }
+
+    private void idz() {
+        Point cel = trasa.peek();
+        if (!dziala || cel == null) return;
+        long t = SystemClock.uptimeMillis();
+        float s = Math.min(.05f, (t - krok) / 1000f);
+        krok = t;
+        if (mowi || mysli) {                                         // staje, gdy mówi albo myśli, a potem idzie dalej
+            widok.animator.idzie = 0;
+            h.postDelayed(idz, 120);
+            return;
+        }
+        if (!ekranWlaczony) {
+            h.postDelayed(idz, 1000);
+            return;
+        }
+        float dx = cel.x - spacerX, dy = cel.y - spacerY;
+        float drogaX = okno.width * .8f * s, drogaY = okno.width * 4f * s;
+        spacerX += Math.max(-drogaX, Math.min(drogaX, dx));
+        spacerY += Math.max(-drogaY, Math.min(drogaY, dy));
+        int kierunek = Math.abs(dx) < 1 ? 0 : dx < 0 ? -1 : 1;
+        if (widok.animator.idzie != kierunek) {
+            widok.animator.idzie = kierunek;
+            widok.postInvalidate();
+        }
+        okno.x = Math.round(spacerX);
+        dolY = Math.round(spacerY);
+        okno.y = dolY - skok;
+        odswiezOkno();
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) trasa.poll();
+        if (trasa.isEmpty()) widok.animator.idzie = 0;
+        else h.postDelayed(idz, 16);
+    }
+
+    /** Kończy spacer. naMiejsce = wraca tam, gdzie stał. */
+    private void koniecSpaceru(boolean naMiejsce) {
+        if (trasa.isEmpty()) return;
+        trasa.clear();
+        h.removeCallbacks(idz);
+        widok.animator.idzie = 0;
+        if (naMiejsce) rozmiar();
+    }
+
     @Override public void przesun(float dx, float dy, boolean koniec) {
+        koniecSpaceru(false);
         Point e = rozmiarEkranu();
         okno.x = Math.max(-okno.width / 4, Math.min(e.x - okno.width * 3 / 4, okno.x + Math.round(dx)));
         dolY = Math.max(0, Math.min(e.y - okno.height, dolY + Math.round(dy)));
@@ -510,7 +588,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 + "Komendy: otwórz [nazwa z listy aplikacji]; otwórz stronę [prawdziwy adres, np. github.com]; wyszukaj [hasło]; wyszukaj na youtube [hasło]; budzik GG:MM; minutnik [czas]; "
                 + "głośność [0-100]; głośniej; ciszej (te trzy to multimedia); mów głośniej; mów ciszej; mów na [10-250] procent (tylko Twój głos); pauza; następna; włącz latarkę; wyłącz latarkę; pogoda; zanotuj [tekst]; "
                 + "dodaj do listy [rzecz]; co na liście; zapamiętaj [fakt]; nawiguj do [miejsce]; zadzwoń do [imię w mianowniku albo numer]; kliknij [napis]; "
-                + "wpisz [tekst]; wstecz; pulpit; przewiń w dół; przewiń w górę; zrób zdjęcie (aparatem); zesraj się (żart, gdy mówi zesraj się albo nie zesraj się); zrób selfie; zrób ss (zrzut ekranu); zatańcz; podskocz; salto; pomachaj; pokaż się; schowaj się; idź spać (gdy każe Ci spać albo kończy rozmowę); wyłącz się (tylko wyłączenie Ciebie); "
+                + "wpisz [tekst]; wstecz; pulpit; przewiń w dół; przewiń w górę; zrób zdjęcie (aparatem); zesraj się (żart, gdy mówi zesraj się albo nie zesraj się); zrób selfie; zrób ss (zrzut ekranu); zatańcz; podskocz; salto; pomachaj; pospaceruj; stój; pokaż się; schowaj się; idź spać (gdy każe Ci spać albo kończy rozmowę); wyłącz się (tylko wyłączenie Ciebie); "
                 + "zerknij na ekran (gdy chce, żebyś patrzył na jego ekran, ale o nic nie pyta); co jest na ekranie (gdy pyta o coś, co ma na ekranie); "
                 + "zamknij oczy. Umiesz patrzeć na ekran przez te komendy, więc nigdy nie mów, że go nie widzisz ani nie możesz oglądać: użyj komendy. "
                 + "Innych rzeczy nie umiesz, wtedy powiedz to w polu mow. Aktualności, ceny i wyniki sprawdzaj komendą wyszukaj.\nAplikacje: ");
@@ -642,7 +720,10 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     // ----- to, o co proszą komendy -----
 
     @Override public void postac(String p) {
-        if (p.equals("duzy") || p.equals("maly")) h.post(() -> {
+        if (p.equals("spacer")) h.post(this::zacznijSpacer);
+        else if (p.equals("stoj")) h.post(() -> koniecSpaceru(true));
+        else if (p.equals("duzy") || p.equals("maly")) h.post(() -> {
+            koniecSpaceru(false);
             duzy = p.equals("duzy");
             rozmiar();
         });
@@ -674,6 +755,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
 
     @Override public void spij() {
         Dziennik.pisz("Idę spać");
+        h.post(() -> koniecSpaceru(true));
         rozmowaDo = 0;
         spi = true;
         oczy = false;
@@ -695,6 +777,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     /** Znika z ekranu, ale mikrofon dalej czeka na "włącz się". */
     private void ukryj() {
         if (!dziala || ukryty) return;
+        koniecSpaceru(true);
         ukryty = spi = true;
         oczy = false;
         rozmowaDo = 0;

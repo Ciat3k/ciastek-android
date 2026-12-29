@@ -27,6 +27,8 @@ final class Animator {
     private final Random los = new Random();
     private String ruch = "pomachaj", mina = "";
     private double start, minaDo, mruga, zmianaWzroku, zamknieteDo, nuda, wzrokX, wzrokY, celX, celY;
+    /** -1 = idzie w lewo, 1 = w prawo, 0 = stoi. */
+    volatile int idzie;
     boolean mowi, slucha, mysli, spi, okulary, czapka, sluchawki;
 
     Animator(double t) {
@@ -62,7 +64,7 @@ final class Animator {
         }
     }
 
-    synchronized boolean zajety() { return ruch != null || mowi || mysli; }
+    synchronized boolean zajety() { return ruch != null || mowi || mysli || idzie != 0; }
 
     private static double plynnie(double x) {
         x = Math.min(1, Math.max(0, x));
@@ -113,6 +115,17 @@ final class Animator {
             p.rekaP = -30 + 22 * Math.sin(t * 3.7 + 2);
             p.brwi = 3 + 3 * Math.sin(t * 2.7);
             p.kat = 2 * Math.sin(t * 2.3);
+        }
+        if (idzie != 0 && !spi && !mowi && !mysli) {
+            double r = Math.sin(t * 9);
+            p.nogaL = 24 * Math.max(0, r);
+            p.nogaP = 24 * Math.max(0, -r);
+            p.patrzyX = idzie;
+            p.patrzyY = .1;
+            p.rekaL = -45 + 28 * r;
+            p.rekaP = -45 - 28 * r;
+            p.kat = -6 * idzie + 3 * r;
+            p.brwi = 2;
         }
         if (t > minaDo) mina = "";
         if (!mina.isEmpty() && !spi && !mysli) {

@@ -59,6 +59,9 @@ final class Akcje {
             {"(zrób )?(obróć się|zakręć się|obrót)", "obrot", ""}, {"zatańcz|tańcz|potańcz", "tancz", ""},
             {"pomachaj", "pomachaj", ""}, {"zaśmiej się|śmiej się", "smiej", "Ha ha ha!"},
             {"obudź się|wstawaj|pobudka", "obudz", "Już nie śpię!"},
+            {"(idź |pójdź )?(pospaceruj|pochodź|spaceruj|przejdź się|na spacer|przespaceruj się|pospacerować|po spaceruj|pobiegaj|połaź)( sobie)?( .{0,30})?"
+                    + "|(idź|chodź|pochodź|połaź) (sobie )?(po|na) (dole|dolnej|dół|spodzie|ekranie|spacer|pasku).*", "spacer", "Idę się przejść!"},
+            {"stój|stop|zatrzymaj się|nie chodź|wracaj|wróć|koniec spaceru|przestań (chodzić|spacerować)", "stoj", ""},
             {"pokaż się|chodź tu|chodź tutaj|powiększ się|na środek", "duzy", "Jestem!"},
             {"schowaj się|zmniejsz się|(wracaj |wróć |idź )?do rogu|na miejsce", "maly", ""},
             {"(załóż|ubierz) .*czapk\\S*", "czapka", "Pasuje mi?"}, {"(zdejmij|ściągnij) .*czapk\\S*", "bezczapki", ""},
