@@ -392,8 +392,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     @Override public void zdanie(String t, byte[] wav) {
         if (mysli) return;
         boolean rozmowa = teraz() < rozmowaDo;
-        String k = Tekst.poImieniu(t, rozmowa);
-        if (k == null && (rozmowa || (!spi && Tekst.spanie(t)))) k = Tekst.male(t).trim();          // w rozmowie imię nie jest potrzebne
+        String k = Tekst.komenda(t, rozmowa, spi);
         if (k == null) return;                                       // nie do Ciastka, więc nawet nie trafia do logu
         Dziennik.pisz("Ty: " + t);
         obudz();

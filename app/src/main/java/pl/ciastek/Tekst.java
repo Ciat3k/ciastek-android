@@ -173,6 +173,16 @@ final class Tekst {
         return null;
     }
 
+    /** Co Ciastek ma zrobić. "" = samo imię albo powitanie, null = to nie do niego. */
+    static String komenda(String t, boolean rozmowa, boolean spi) {
+        String k = poImieniu(t, rozmowa), cale = male(t).trim();
+        if (spanie(cale) && (k != null || rozmowa || !spi)) return "idź spać";
+        if (k == null) return rozmowa ? cale : null;                 // w rozmowie imię nie jest potrzebne
+        if (!k.isEmpty()) return k;
+        String przed = cale.replaceFirst("\\s*\\S+$", "").trim();    // "odpal tiktoka ciastek": imię na końcu
+        return przed.contains(" ") && !przed.matches("dzień dobry|dobry wieczór|no hej|no cześć") ? przed : "";
+    }
+
     private static final Pattern STOP = Pattern.compile("(^|\\s)(stop|przestań|cicho|wystarczy|stój|cisza)(\\s|$)");
 
     /** Gdy Ciastek mówi, słyszy też sam siebie, więc wtedy trzeba powiedzieć też jego imię. */
