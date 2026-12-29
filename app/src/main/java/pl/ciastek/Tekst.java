@@ -16,7 +16,7 @@ final class Tekst {
 
     static final Locale PL = new Locale("pl", "PL");
     private static final List<String> IMIONA = Arrays.asList(
-            "ciastek", "ciastku", "ciastko", "ciastka", "ciastem", "ciasto", "ciacho");
+            "ciastek", "ciastku", "ciastko", "ciastka", "ciastem", "ciasto", "ciacho", "ciastki", "ciastkiem", "ciasteczko", "ciasne");
     private static final List<String> WSTEPY = Arrays.asList(
             "hej", "ej", "no", "okej", "dobra", "cześć", "słuchaj", "a", "to");
 
@@ -234,6 +234,37 @@ final class Tekst {
         String bez = t.replaceAll("(^|\\s)(" + String.join("|", IMIONA) + "|hej|ej|no|dobra|już|teraz|możesz|proszę)(?=\\s|$)", " ").replaceAll("\\s+", " ").trim();
         if (bez.matches("(włącz|włączaj|włączyć|włącza|włączysz|łącz|obudź|pokaż) (się|sie)")) return true;
         return imie && bez.matches("wróć|wracaj|wstawaj|pobudka|chodź|chodź tu|gdzie jesteś|cześć|siema|dzień dobry");
+    }
+
+    /** Czy dwa rozpoznania mogą być tym samym nagraniem. Chroni przed tekstem, który nie ma z nim nic wspólnego. */
+    static boolean toSamo(String a, String b) {
+        String x = brzmienie(a).replace(" ", ""), y = brzmienie(b).replace(" ", "");
+        return !x.isEmpty() && !y.isEmpty() && podobne(x, y) >= .42;
+    }
+
+    /** Komenda z dokładniejszego tekstu. Wiadomo już, że zdanie było do Ciastka, więc imienia może w nim nie być. */
+    static String zPoprawki(String t) {
+        String czysty = t.trim().replaceAll("[.!?]+$", "");
+        String[] s = czysty.split("\\s+");
+        if (s.length > 1 && male(s[s.length - 1]).matches("ciastek|ciastku")) return String.join(" ", Arrays.copyOf(s, s.length - 1)).replaceAll(",$", "");
+        for (int i = 0; i < Math.min(3, s.length); i++) {
+            String x = male(s[i]).replaceAll("[^\\p{L}]", "");
+            if (IMIONA.contains(x)) return String.join(" ", Arrays.copyOfRange(s, i + 1, s.length));
+            if (!WSTEPY.contains(x)) break;
+        }
+        return czysty;
+    }
+
+    private static final Pattern PROSTE = Pattern.compile("tak|nie|głośniej|ciszej|pauza|wstecz|wycisz|(włącz|wyłącz|zgaś) latarkę|"
+            + "podskocz|zatańcz|która (jest )?godzina|idź spać|pulpit|(tak|nie) .{1,12}");
+
+    /** Krótkie komendy, które mały model rozpoznaje dobrze, więc nie warto na nic czekać. */
+    static boolean proste(String k) { return PROSTE.matcher(k).matches(); }
+
+    /** Komendy, w których liczy się każde słowo, więc lepiej, żeby nagrania posłuchało AI. */
+    static boolean swobodne(String k) {
+        return k.matches("(wyszukaj|szukaj|znajdź|zanotuj|zapisz|zapamiętaj|wpisz|kliknij|naciśnij|dotknij|zadzwoń|dzwoń|dodaj|odhacz|skreśl|"
+                + "nawiguj|prowadź|przypomnij|minutnik|budzik|ustaw budzik|otwórz stronę|wejdź na stronę)( .*)?");
     }
 
     /** Co Ciastek ma zrobić. "" = samo imię albo powitanie, null = to nie do niego. */

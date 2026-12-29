@@ -133,6 +133,7 @@ public final class MainActivity extends Activity {
                 v -> u.ustaw("tryb", v ? "imie" : "dotyk"));
         przelacznik(k, "Po „wyłącz się” schowaj się i czekaj na „włącz się”. Mikrofon wtedy dalej działa", u.ukrywanie(), v -> u.ustaw("ukrywanie", v));
         przelacznik(k, "Słuchaj też przy zgaszonym ekranie. Mocno zużywa baterię", u.zgaszony(), v -> u.ustaw("zgaszony", v));
+        if (Build.VERSION.SDK_INT >= 33) przelacznik(k, "Dokładniejsze rozpoznawanie mowy wbudowane w telefon (zwykle Google)", u.dokladniej(), v -> u.ustaw("dokladniej", v));
         przelacznik(k, "Wysyłaj nagranie pytania do Gemini, wtedy lepiej rozumie", u.nagranie(), v -> u.ustaw("nagranie", v));
         suwak(k, "cisza", 8, 30, u.cisza(), v -> "Czeka po zdaniu: " + v / 10 + "," + v % 10 + " s");
 

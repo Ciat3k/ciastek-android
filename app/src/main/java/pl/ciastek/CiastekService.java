@@ -55,6 +55,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     private Sluch sluch;
     private Gemini gemini;
     private Akcje akcje;
+    private Rozpoznawanie rozpoznawanie;
     private volatile boolean streszcza;
     private volatile long nieWczesniej;
     private final StringBuilder wypowiedz = new StringBuilder();
@@ -151,6 +152,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         gemini = new Gemini("https://generativelanguage.googleapis.com", Dziennik::pisz);
         gemini.klucz = u.klucz();
         akcje = new Akcje(this, u, this);
+        rozpoznawanie = new Rozpoznawanie(this);
         widok = new CiastekView(this, this);
         int flagi = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                 | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
@@ -423,7 +425,18 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             return;
         }
         String pytam = Tekst.bezWstepu(k);
-        zadanie(() -> odpowiedz(pytam, u.nagranie() ? wav : null));
+        zadanie(() -> {
+            if (u.dokladniej() && !Tekst.proste(pytam)) {
+                String lepiej = rozpoznawanie.popraw(wav, t);
+                if (przerwano) return;
+                String kom = lepiej.isEmpty() ? "" : Tekst.bezWstepu(Tekst.zPoprawki(lepiej));
+                if (!kom.isEmpty()) {
+                    odpowiedz(kom, null);                            // dokładny tekst wystarczy, nagrania już nie wysyła
+                    return;
+                }
+            }
+            odpowiedz(pytam, u.nagranie() ? wav : null);
+        });
     }
 
     private interface Praca { void rob() throws Gemini.Blad; }
@@ -466,6 +479,14 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             if (w != null) {
                 mow(w);
                 return;
+            }
+        }
+        if (wav != null && !u.klucz().isEmpty() && Tekst.swobodne(Tekst.male(k))) {
+            try {
+                rozmowa(k, wav);
+                return;
+            } catch (Gemini.Blad e) {                               // AI nie działa: robi to, co sam usłyszał
+                if (przerwano || !wypowiedz().isEmpty()) throw e;
             }
         }
         String w = akcje.wykonaj(Tekst.male(k), k);

@@ -151,7 +151,7 @@ final class Sluch {
                 String t = zdanie.dodaj(p, n, .1);
                 if (t == null) continue;
                 if (t.isEmpty()) {
-                    while (nagranie.size() > 6) nagranie.poll();
+                    while (nagranie.size() > 15) nagranie.poll();      // model reaguje z opóźnieniem, a początek zdania jest ważny
                     continue;
                 }
                 byte[] wav = wav(nagranie);
@@ -179,7 +179,11 @@ final class Sluch {
         ByteArrayOutputStream b = new ByteArrayOutputStream(bajty + 44);
         napis(b, "RIFF"); liczba(b, 36 + bajty, 4); napis(b, "WAVEfmt "); liczba(b, 16, 4); liczba(b, 1, 2); liczba(b, 1, 2);
         liczba(b, HZ, 4); liczba(b, HZ * 2, 4); liczba(b, 2, 2); liczba(b, 16, 2); napis(b, "data"); liczba(b, bajty, 4);
-        for (short[] p : probki) for (short x : p) liczba(b, x, 2);
+        // Ciche nagranie podgłaśnia, najwyżej ośmiokrotnie
+        int szczyt = 1;
+        for (short[] p : probki) for (short x : p) szczyt = Math.max(szczyt, Math.abs(x));
+        float razy = Math.max(1, Math.min(8, 24000f / szczyt));
+        for (short[] p : probki) for (short x : p) liczba(b, Math.round(x * razy), 2);
         return b.toByteArray();
     }
 
