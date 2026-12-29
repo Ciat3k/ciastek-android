@@ -222,7 +222,7 @@ final class Akcje {
                     ? "Jasne, z przyjemnością!" : ch.equals("szalony") ? "Juhuu! Czekolada w mózgu, startujemy!" : "Dobra, wracam do normalności";
         }
         if (k.matches("(co|w czym) .*(umiesz|potrafisz|pomóc|możesz (dla mnie )?zrobić).*|pomoc|jakie (masz|znasz) (funkcje|komendy).*"))
-            return "Otwieram aplikacje, szukam w internecie i na YouTube, ustawiam minutnik, budzik i głośność, włączam latarkę, "
+            return "Otwieram aplikacje, dzwonię, szukam w internecie i na YouTube, ustawiam minutnik, budzik i głośność, włączam latarkę, "
                     + "zapisuję notatki i listy, sprawdzam pogodę, a gdy pozwolisz, patrzę na ekran i klikam. I tańczę!";
 
         String e = ekran(k, oryg);
@@ -327,11 +327,20 @@ final class Akcje {
         }
         if (k.matches(".*co (o mnie )?(pamiętasz|wiesz o mnie).*"))
             return u.lista("pamiec").isEmpty() ? "Na razie nic" : "Pamiętam: " + String.join("; ", u.lista("pamiec"));
+        if (k.matches("(zapomnij|usuń|wyczyść|skasuj) .*(rozmow|gadali|rozmawiali).*")) return potwierdz("Zapomnieć nasze rozmowy?", () -> {
+            zapomnijRozmowy(u);
+            return "Zapomniane";
+        });
         if (k.matches("zapomnij (wszystko|o wszystkim).*")) return potwierdz("Zapomnieć wszystko, co o Tobie wiem?", () -> {
+            zapomnijRozmowy(u);
             u.zapisz("pamiec", new ArrayList<>());
             return "Zapomniane";
         });
         return NIE_ZNAM;
+    }
+
+    static void zapomnijRozmowy(Ustawienia u) {
+        for (String l : new String[]{"rozmowy", "historia", "nowe"}) u.zapisz(l, new ArrayList<>());
     }
 
     private String telefon(String k) {
@@ -392,8 +401,8 @@ final class Akcje {
                     ? "Ustawione. Czas: " + Tekst.opiszCzas(cz.sekundy) : "Nie widzę aplikacji zegara";
         }
         if (k.matches("(sprawdź |jaka )?(jest |będzie )?(dziś |dzisiaj )?pogoda( jest)?( dziś| dzisiaj)?|jaka (jest )?(dziś |dzisiaj )?pogoda.*")) return pogoda();
-        if ((m = Pattern.compile("zadzwoń (?:do |na )?(?:numer )?([\\d ]{3,})").matcher(k)).matches())
-            return start(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + m.group(1).replace(" ", "")))) ? "Naciśnij zieloną słuchawkę" : "Nie mogę otworzyć telefonu";
+        if ((m = Pattern.compile("(?:zadzwoń|zadzwonić|dzwoń|przedzwoń|połącz mnie|wykręć)(?: mi| teraz| proszę)*(?: do| na| z)?(?: numer)?\\s+(.+)").matcher(k)).matches())
+            return zadzwon(m.group(1));
         if ((m = Pattern.compile("(?:wyszukaj|szukaj|znajdź)\\b\\s*(.*)").matcher(k)).matches()) {
             String h = m.group(1);
             Matcher yt = Pattern.compile("na (?:youtube|you tube|jutub\\S*)\\s*(.*)").matcher(h);
@@ -434,6 +443,63 @@ final class Akcje {
                     : "Telefon nie pozwolił mi otworzyć: " + naj + ". Sprawdź zgody w informacjach o aplikacji Ciastek";
         }
         return NIE_ZNAM;
+    }
+
+    private boolean zgoda(String jaka) { return c.checkSelfPermission(jaka) == android.content.pm.PackageManager.PERMISSION_GRANTED; }
+
+    /** Dzwoni pod numer albo do osoby z kontaktów. Zawsze najpierw pyta, a kontaktów nie wysyła do AI. */
+    private String zadzwon(String kogo) {
+        String cyfry = kogo.replaceAll("[ -]", "");
+        if (cyfry.matches("\\+?\\d{3,}")) {
+            if (cyfry.length() < 7) return polacz(cyfry, "", false);      // numery alarmowe i krótkie: tylko pokazuje klawiaturę
+            return potwierdz("Dzwonić pod " + kogo + "?", () -> polacz(cyfry, kogo, true));
+        }
+        if (!zgoda(android.Manifest.permission.READ_CONTACTS)) return "Nie mam zgody na kontakty. Włącz dzwonienie w mojej aplikacji";
+        Map<String, String> numery = new TreeMap<>();
+        double naj = .8;
+        List<String> pasuja = new ArrayList<>();
+        try (android.database.Cursor k = c.getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER},
+                null, null, android.provider.ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY + " DESC")) {
+            while (k != null && k.moveToNext()) {
+                String nazwa = k.getString(0), numer = k.getString(1);
+                if (nazwa == null || numer == null || numery.containsKey(nazwa)) continue;
+                double o = Tekst.pasujeOsoba(kogo, nazwa);
+                if (o < naj - .02) continue;
+                if (o > naj + .02) pasuja.clear();
+                naj = Math.max(naj, o);
+                numery.put(nazwa, numer);
+                pasuja.add(nazwa);
+            }
+        }
+        if (pasuja.isEmpty()) return NIE_ZNAM;                      // AI może lepiej usłyszeć imię
+        if (pasuja.size() == 1) return pytajOPolaczenie(pasuja.get(0), numery.get(pasuja.get(0)));
+        List<String> wybor = pasuja.subList(0, Math.min(4, pasuja.size()));
+        ciastek.zapytaj(odp -> {
+            if (odp.matches("(nie|nikt|nieważne|anuluj)( .*)?")) return "Dobra, nie dzwonię";
+            String kto = null;
+            double o = .7;
+            for (String n : wybor) {
+                double x = Math.max(Tekst.pasujeOsoba(odp, n), .9 * Tekst.podobienstwo(odp, n));
+                if (x > o) {
+                    o = x;
+                    kto = n;
+                }
+            }
+            return kto == null ? null : pytajOPolaczenie(kto, numery.get(kto));
+        });
+        return "Do kogo dokładnie? " + String.join(", ", wybor);
+    }
+
+    private String pytajOPolaczenie(String kto, String numer) {
+        return potwierdz("Dzwonić? " + kto + ".", () -> polacz(numer, kto, true));
+    }
+
+    private String polacz(String numer, String kto, boolean odRazu) {
+        boolean moge = odRazu && zgoda(android.Manifest.permission.CALL_PHONE);
+        Intent i = new Intent(moge ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.fromParts("tel", numer, null));
+        if (!start(i)) return "To urządzenie nie może dzwonić";
+        return moge ? "Dzwonię" : "Naciśnij zieloną słuchawkę";
     }
 
     private boolean latarka(boolean wl) {

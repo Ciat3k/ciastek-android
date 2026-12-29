@@ -108,6 +108,11 @@ public final class MainActivity extends Activity {
         zgoda(k, "Praca w tle", "Żeby telefon go nie zamykał.",
                 () -> ((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName()),
                 () -> otworz(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
+        if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) zgoda(k, "Dzwonienie (nieobowiązkowe)",
+                "Powiedz „zadzwoń do mamy”. Ciastek szuka osoby w kontaktach i zawsze pyta, zanim zadzwoni. Kontaktów nie wysyła do Gemini.",
+                () -> checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+                        && checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED,
+                () -> requestPermissions(new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE}, 2));
         if (Akcje.maEkran(this)) zgoda(k, "Patrzenie i klikanie (nieobowiązkowe)", "Po włączeniu Ciastek może czytać ekran i klikać, gdy go poprosisz. Ekran wysyła do "
                 + "Gemini tylko na prośbę albo gdy ma założone okulary. Gdy telefon blokuje włączenie: Informacje o aplikacji, trzy kropki, "
                 + "„Zezwól na ustawienia z ograniczeniami”.", () -> EkranService.ja != null,
@@ -141,6 +146,19 @@ public final class MainActivity extends Activity {
         k = karta("Wygląd");
         suwak(k, "wielkosc", 70, 240, u.wielkosc(), v -> "Wielkość: " + v);
         przelacznik(k, "Dymek z tekstem", u.dymek(), v -> u.ustaw("dymek", v));
+
+        k = karta("Pamięć rozmów");
+        tekst(k, "Po rozmowie Gemini robi krótkie streszczenie, a Ciastek zapisuje je w telefonie i dołącza do następnych pytań.", 14, false);
+        przelacznik(k, "Pamiętaj, o czym rozmawialiśmy", u.rozmowy(), v -> u.ustaw("rozmowy", v));
+        przycisk(k, "Pokaż, co pamięta", v -> {
+            java.util.List<String> r = u.lista("rozmowy"), f = u.lista("pamiec");
+            java.util.Collections.reverse(r);
+            String t = (f.isEmpty() ? "" : "Kazałeś zapamiętać:\n" + String.join("\n", f) + "\n\n")
+                    + (r.isEmpty() ? "Nie ma jeszcze żadnej zapisanej rozmowy." : "Rozmowy:\n" + String.join("\n\n", r));
+            new android.app.AlertDialog.Builder(this).setTitle("Pamięć Ciastka").setMessage(t).setPositiveButton("Zamknij", null).show();
+        });
+        przycisk(k, "Usuń zapisane rozmowy", v -> new android.app.AlertDialog.Builder(this).setMessage("Usunąć wszystkie zapisane rozmowy?")
+                .setPositiveButton("Usuń", (d, n) -> Akcje.zapomnijRozmowy(u)).setNegativeButton("Zostaw", null).show());
 
         k = karta("Pogoda");
         EditText miasto = pole(k, "Miejscowość", u.miasto(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);

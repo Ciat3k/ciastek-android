@@ -173,6 +173,35 @@ final class Tekst {
         return null;
     }
 
+    /** "mamy" -> "mamy", "mama"; "pawła" -> "paweł" i tak dalej. Kontakty są zapisane w mianowniku. */
+    private static List<String> odmiany(String s) {
+        List<String> l = new ArrayList<>();
+        l.add(s);
+        String[][] k = {{"y", "a"}, {"i", "a"}, {"i", "ia"}, {"a", ""}, {"ła", "eł"}, {"ka", "ek"}, {"ra", "er"}, {"tka", "tek"},
+                {"ego", "y"}, {"ego", "i"}, {"iego", "i"}, {"ej", "a"}, {"iej", "a"}, {"ia", "ń"}, {"ćka", "ciek"}, {"szka", "szek"}};
+        for (String[] x : k) if (s.length() > x[0].length() + 1 && s.endsWith(x[0])) l.add(s.substring(0, s.length() - x[0].length()) + x[1]);
+        return l;
+    }
+
+    /** Jak bardzo nazwa kontaktu pasuje do odmienionego imienia, od 0 do 1. */
+    static double pasujeOsoba(String kogo, String kontakt) {
+        List<String> wersje = new ArrayList<>();
+        wersje.add("");
+        for (String s : male(kogo).trim().split("\\s+")) {
+            List<String> nowe = new ArrayList<>();
+            for (String w : wersje) for (String o : odmiany(s)) nowe.add((w + " " + o).trim());
+            wersje = nowe.size() > 400 ? nowe.subList(0, 400) : nowe;
+        }
+        String n = male(kontakt).replaceAll("[^\\p{L}\\d ]", " ").replaceAll("\\s+", " ").trim();
+        double naj = 0;
+        for (String w : wersje) {
+            if (n.equals(w)) return 1;
+            if ((" " + n + " ").contains(" " + w + " ")) naj = Math.max(naj, .97);
+            naj = Math.max(naj, .95 * podobienstwo(w, n));
+        }
+        return naj;
+    }
+
     /** Co Ciastek ma zrobić. "" = samo imię albo powitanie, null = to nie do niego. */
     static String komenda(String t, boolean rozmowa, boolean spi) {
         String k = poImieniu(t, rozmowa), cale = male(t).trim();
