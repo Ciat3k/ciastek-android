@@ -202,7 +202,7 @@ final class Akcje {
                 ciastek.postac(s[1]);
                 return s[2];
             }
-        if (k.split(" ").length <= 8 && k.matches(".*\\b(ze ?sraj|zesrasz|zesrać|zesrał\\S*)\\b.*")) {
+        if (Tekst.kupa(k)) {
             ciastek.postac("kupa");
             SystemClock.sleep(1900);
             return "Ups. Zesrałem się";

@@ -81,12 +81,13 @@ final class Rozpoznawanie {
                         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pl-PL")
                         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                        .putExtra(RecognizerIntent.EXTRA_MASK_OFFENSIVE_WORDS, false)
                         .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, rura[0])
                         .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
                         .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, Sluch.HZ)
                         .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
                         .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, new ArrayList<>(Arrays.asList(
-                                "Ciastek", "TikTok", "YouTube", "Snapchat", "Instagram", "Messenger", "zerknij na ekran", "idź spać", "włącz się")));
+                                "Ciastek", "TikTok", "YouTube", "Snapchat", "Instagram", "Messenger", "zerknij na ekran", "idź spać", "włącz się", "zesraj się")));
                 r[0].startListening(i);
             } catch (RuntimeException e) {
                 Dziennik.pisz("Dokładniejsze rozpoznawanie: " + e);

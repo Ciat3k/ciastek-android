@@ -259,7 +259,7 @@ final class Tekst {
             + "podskocz|zatańcz|która (jest )?godzina|idź spać|pulpit|(tak|nie) .{1,12}");
 
     /** Krótkie komendy, które mały model rozpoznaje dobrze, więc nie warto na nic czekać. */
-    static boolean proste(String k) { return PROSTE.matcher(k).matches(); }
+    static boolean proste(String k) { return PROSTE.matcher(k).matches() || kupa(k); }
 
     /** Komendy, w których liczy się każde słowo, więc lepiej, żeby nagrania posłuchało AI. */
     static boolean swobodne(String k) {
@@ -287,6 +287,14 @@ final class Tekst {
         if (!t.matches(".*(zrób|zrobi|rób|cykn|pstrykn|strzel|walnij).*")) return null;
         if (t.matches(prosba + " (?:selfie|selfi|selfika|selfiaka|selfiacza)(?: .*)?") || t.matches(prosba + " (?:zdjęcie|fotkę) (?:przednim|z przodu|przednią).*")) return "selfie";
         return t.matches(prosba + " (?:zdjęcie|zdjęcia|zdjęć|fotkę|fotki|foto|fotę|fotografię)(?: .*)?") ? "zdjecie" : null;
+    }
+
+    /** Żart: "zesraj się" i "nie zesraj się", także źle usłyszane albo ocenzurowane gwiazdkami. */
+    static boolean kupa(String k) {
+        String t = male(k).replaceAll("[,.!?]", " ").replaceAll("\\s+", " ").trim();
+        if (t.split(" ").length > 8) return false;
+        return t.matches("(.* )?(ze ?sraj|ze ?srasz|ze ?srać|ze ?srał\\S*|ze ?sra|ze ?srań|ze ?sram|po ?sraj|sraj|z ?sraj|zesraj\\S*|z\\S?\\*+\\S*|s\\*+j?)( .*)?")
+                || t.matches("(.* )?(zrób|walnij|strzel) (sobie )?(kupę|kupkę|klocka|kloca)( .*)?");
     }
 
     /** Co Ciastek ma zrobić. "" = samo imię albo powitanie, null = to nie do niego. */
