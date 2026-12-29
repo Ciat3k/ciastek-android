@@ -41,6 +41,7 @@ final class Akcje {
         void zapytaj(Odpowiedz o);
         void oczy(boolean otwarte);
         void spij();
+        void zniknijNaChwile(int ms);
         /** calkiem = razem z mikrofonem, inaczej chowa się i czeka na "włącz się". Zwraca, co powiedzieć. */
         String wylacz(boolean calkiem);
         String spojrz(String pytanie) throws Gemini.Blad;
@@ -218,6 +219,9 @@ final class Akcje {
             return "Otwieram aplikacje, dzwonię, szukam w internecie i na YouTube, ustawiam minutnik, budzik i głośność, włączam latarkę, "
                     + "zapisuję notatki i listy, sprawdzam pogodę, a gdy pozwolisz, patrzę na ekran i klikam. I tańczę!";
 
+        String foto = Tekst.zdjecie(k);
+        if ("ss".equals(foto)) return zrzut();
+        if (foto != null) return zdjecie(foto.equals("selfie"), Tekst.czas(k).sekundy);
         String e = ekran(k, oryg);
         if (e != NIE_ZNAM) return e;
         String z = zapiski(k, oryg);
@@ -259,7 +263,7 @@ final class Akcje {
                 : k.matches("(ekran główny|pokaż pulpit|pulpit|wyjdź z aplikacji|do domu)") ? AccessibilityService.GLOBAL_ACTION_HOME
                 : k.matches("(ostatnie|otwarte) aplikacje") ? AccessibilityService.GLOBAL_ACTION_RECENTS
                 : k.matches("(pokaż |rozwiń )?powiadomienia") ? AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
-                : k.matches("(zablokuj|zgaś)( telefon| ekran)?") ? 8 : k.matches("(zrób )?(zrzut ekranu|screena?)") ? 9 : 0;
+                : k.matches("(zablokuj|zgaś)( telefon| ekran)?") ? 8 : 0;
         if (ruch != 0) {
             if (ekran() == null) return bezEkranu();
             return ekran().performGlobalAction(ruch) ? "" : "Ten telefon na to nie pozwala";
@@ -271,6 +275,33 @@ final class Akcje {
             return "";
         }
         return NIE_ZNAM;
+    }
+
+    /** Zwykły zrzut ekranu telefonu. Ciastek na chwilę znika, żeby go nie zasłaniać. */
+    private String zrzut() {
+        if (ekran() == null) return bezEkranu();
+        if (android.os.Build.VERSION.SDK_INT < 28) return "Do tego potrzeba Androida 9 albo nowszego";
+        ciastek.zniknijNaChwile(1800);
+        SystemClock.sleep(350);
+        boolean ok = ekran() != null && ekran().performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT);
+        SystemClock.sleep(1300);
+        return ok ? "Zrobione" : "Ten telefon nie pozwala mi zrobić zrzutu";
+    }
+
+    /** Otwiera aparat telefonu i naciska migawkę. Widać, co robi, a zdjęcie trafia do galerii tak jak zwykle. */
+    private String zdjecie(boolean selfie, int zaIle) {
+        Intent i = new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
+        if (selfie) i.putExtra("android.intent.extras.CAMERA_FACING", 1).putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
+                .putExtra("android.intent.extra.USE_FRONT_CAMERA", true);
+        if (!start(i)) return "Nie mogę otworzyć aparatu";
+        if (ekran() == null) return "Aparat otwarty, naciśnij migawkę. Gdy włączysz mi patrzenie i klikanie, zrobię to sam";
+        SystemClock.sleep(1800 + 1000L * Math.min(30, zaIle));       // aparat musi zdążyć się włączyć i złapać ostrość
+        for (int n = 0; n < 10; n++) {
+            EkranService s = ekran();
+            if (s != null && s.migawka(n >= 6)) return "Cyk! Zdjęcie zrobione";
+            SystemClock.sleep(400);
+        }
+        return "Aparat otwarty, ale nie widzę migawki. Naciśnij ją sam";
     }
 
     private static String skroc(String s) { return s.length() > 60 ? s.substring(0, 60) : s; }

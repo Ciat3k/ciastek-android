@@ -104,6 +104,51 @@ public final class EkranService extends AccessibilityService {
                 .addStroke(new GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null);
     }
 
+    /** Naciska migawkę w otwartym aparacie. zgaduj = gdy nie ma opisu, bierze duży przycisk na dole pośrodku. */
+    boolean migawka(boolean zgaduj) {
+        AccessibilityNodeInfo korzen = getRootInActiveWindow();
+        if (korzen == null || korzen.getPackageName() == null) return false;
+        String pakiet = korzen.getPackageName().toString().toLowerCase(java.util.Locale.ROOT);
+        if (!pakiet.contains("cam") && !pakiet.contains("aparat") && !pakiet.contains("photo")) return false;
+        List<AccessibilityNodeInfo> l = new ArrayList<>();
+        wszystkie(korzen, l, 0);
+        for (AccessibilityNodeInfo w : l) {
+            String opis = (w.getContentDescription() == null ? "" : w.getContentDescription().toString().toLowerCase(Tekst.PL)).trim();
+            String id = w.getViewIdResourceName() == null ? "" : w.getViewIdResourceName().toLowerCase(java.util.Locale.ROOT);
+            if (opis.matches("(przycisk )?(migawk\\S*|spust\\S*|shutter|take (a )?(photo|picture)|capture|zrób zdjęcie|zdjęcie, migawka|robienie zdjęcia)( .{0,20})?")
+                    || id.matches(".*(shutter_button|shutter_btn|/shutter|capture_button|btn_capture)$"))
+                return nacisnij(w);
+        }
+        if (!zgaduj) return false;
+        int szer = getResources().getDisplayMetrics().widthPixels, wys = getResources().getDisplayMetrics().heightPixels;
+        AccessibilityNodeInfo naj = null;
+        int pole = 0;
+        for (AccessibilityNodeInfo w : l) {
+            Rect r = new Rect();
+            w.getBoundsInScreen(r);
+            boolean kwadrat = r.height() > 0 && Math.abs(r.width() - r.height()) < r.height() * .25;
+            if (w.isClickable() && kwadrat && r.width() > szer * .12 && r.width() < szer * .4 && Math.abs(r.exactCenterX() - szer / 2f) < szer * .06
+                    && r.exactCenterY() > wys * .7 && r.width() > pole) {
+                pole = r.width();
+                naj = w;
+            }
+        }
+        return naj != null && nacisnij(naj);
+    }
+
+    /** Aparaty często ignorują zwykłe kliknięcie z ułatwień dostępu, więc dotyka tego miejsca jak palec. */
+    private boolean nacisnij(AccessibilityNodeInfo w) {
+        Rect r = new Rect();
+        w.getBoundsInScreen(r);
+        return r.isEmpty() ? w.performAction(AccessibilityNodeInfo.ACTION_CLICK) : dotknij(r.exactCenterX(), r.exactCenterY());
+    }
+
+    private void wszystkie(AccessibilityNodeInfo w, List<AccessibilityNodeInfo> l, int glebokosc) {
+        if (w == null || glebokosc > 40 || l.size() > 600 || !w.isVisibleToUser()) return;
+        l.add(w);
+        for (int i = 0; i < w.getChildCount(); i++) wszystkie(w.getChild(i), l, glebokosc + 1);
+    }
+
     void przewin(boolean wDol) {
         int w = getResources().getDisplayMetrics().widthPixels, h = getResources().getDisplayMetrics().heightPixels;
         Path p = new Path();

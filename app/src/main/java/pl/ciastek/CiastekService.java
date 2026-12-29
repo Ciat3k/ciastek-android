@@ -510,7 +510,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 + "Komendy: otwórz [nazwa z listy aplikacji]; otwórz stronę [prawdziwy adres, np. github.com]; wyszukaj [hasło]; wyszukaj na youtube [hasło]; budzik GG:MM; minutnik [czas]; "
                 + "głośność [0-100]; głośniej; ciszej (te trzy to multimedia); mów głośniej; mów ciszej; mów na [10-250] procent (tylko Twój głos); pauza; następna; włącz latarkę; wyłącz latarkę; pogoda; zanotuj [tekst]; "
                 + "dodaj do listy [rzecz]; co na liście; zapamiętaj [fakt]; nawiguj do [miejsce]; zadzwoń do [imię w mianowniku albo numer]; kliknij [napis]; "
-                + "wpisz [tekst]; wstecz; pulpit; przewiń w dół; przewiń w górę; zatańcz; podskocz; salto; pomachaj; pokaż się; schowaj się; idź spać (gdy każe Ci spać albo kończy rozmowę); wyłącz się (tylko wyłączenie Ciebie); "
+                + "wpisz [tekst]; wstecz; pulpit; przewiń w dół; przewiń w górę; zrób zdjęcie (aparatem); zrób selfie; zrób ss (zrzut ekranu); zatańcz; podskocz; salto; pomachaj; pokaż się; schowaj się; idź spać (gdy każe Ci spać albo kończy rozmowę); wyłącz się (tylko wyłączenie Ciebie); "
                 + "zerknij na ekran (gdy chce, żebyś patrzył na jego ekran, ale o nic nie pyta); co jest na ekranie (gdy pyta o coś, co ma na ekranie); "
                 + "zamknij oczy. Umiesz patrzeć na ekran przez te komendy, więc nigdy nie mów, że go nie widzisz ani nie możesz oglądać: użyj komendy. "
                 + "Innych rzeczy nie umiesz, wtedy powiedz to w polu mow. Aktualności, ceny i wyniki sprawdzaj komendą wyszukaj.\nAplikacje: ");
@@ -660,6 +660,17 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     }
 
     @Override public boolean oczyOtwarte() { return oczy; }
+
+    @Override public void zniknijNaChwile(int ms) {
+        h.post(() -> {
+            if (!dziala || ukryty) return;
+            widok.setVisibility(View.INVISIBLE);
+            dymek.setVisibility(View.GONE);
+            h.postDelayed(() -> {
+                if (dziala && !ukryty) widok.setVisibility(View.VISIBLE);
+            }, ms);
+        });
+    }
 
     @Override public void spij() {
         Dziennik.pisz("Idę spać");

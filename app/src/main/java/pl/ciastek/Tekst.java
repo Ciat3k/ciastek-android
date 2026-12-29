@@ -278,6 +278,17 @@ final class Tekst {
         return v <= 0 ? -1 : Math.max(10, Math.min(250, v));
     }
 
+    /** "ss", "zdjecie", "selfie" albo null. */
+    static String zdjecie(String k) {
+        String t = male(k).replaceAll("[,.!?]", " ").replaceAll("\\s+", " ").trim();
+        String prosba = "(?:(?:możesz|proszę|weź|szybko|teraz|no|to|dobra) )*(?:zrób|zrobić|zrobisz|rób|cyknij|cyknąć|pstryknij|strzel|zrzuć|walnij|zapisz)?"
+                + "(?: (?:mi|nam|sobie|mu|jej|im|teraz|proszę|szybko|szybkie|szybkiego|jakieś|jedno|ładne|tego|tu))*";
+        if (t.matches(prosba + " ?(?:ss|s s|es es|eses|esesa|ssa|ss a|skrin\\S*|screen\\S*|zrzut(?: ekranu)?|zdjęcie ekranu|fotkę ekranu)(?: .{0,20})?")) return "ss";
+        if (!t.matches(".*(zrób|zrobi|rób|cykn|pstrykn|strzel|walnij).*")) return null;
+        if (t.matches(prosba + " (?:selfie|selfi|selfika|selfiaka|selfiacza)(?: .*)?") || t.matches(prosba + " (?:zdjęcie|fotkę) (?:przednim|z przodu|przednią).*")) return "selfie";
+        return t.matches(prosba + " (?:zdjęcie|zdjęcia|zdjęć|fotkę|fotki|foto|fotę|fotografię)(?: .*)?") ? "zdjecie" : null;
+    }
+
     /** Co Ciastek ma zrobić. "" = samo imię albo powitanie, null = to nie do niego. */
     static String komenda(String t, boolean rozmowa, boolean spi) {
         String k = poImieniu(t, rozmowa), cale = male(t).trim();
