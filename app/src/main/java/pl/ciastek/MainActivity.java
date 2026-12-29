@@ -92,6 +92,7 @@ public final class MainActivity extends Activity {
         srodek.addView(ciastko, lp);
         TextView tytul = tekst(srodek, "Ciastek", 30, true);
         tytul.setGravity(Gravity.CENTER);
+        tekst(srodek, wersja(this), 13, false).setGravity(Gravity.CENTER);
         stan = tekst(srodek, "", 15, false);
         stan.setGravity(Gravity.CENTER);
         start = przycisk(srodek, "Włącz Ciastka", v -> przelacz());
@@ -148,6 +149,14 @@ public final class MainActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "latest.log").putExtra(Intent.EXTRA_TEXT, Dziennik.czytaj());
             startActivity(Intent.createChooser(i, "Wyślij log"));
         });
+    }
+
+    static String wersja(android.content.Context c) {
+        try {
+            return "wersja " + c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "";
+        }
     }
 
     @Override protected void onResume() {

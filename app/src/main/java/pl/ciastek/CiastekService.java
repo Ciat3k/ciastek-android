@@ -38,7 +38,7 @@ import java.util.concurrent.RejectedExecutionException;
 
 /** Ciastek na ekranie: okienko nad aplikacjami, mikrofon, rozmowa i komendy. */
 public final class CiastekService extends Service implements Akcje.Ciastek, Sluch.Sluchacz, Glos.Sluchacz, CiastekView.Dotyk {
-    static final String STOP = "pl.ciastek.STOP", ODSWIEZ = "pl.ciastek.ODSWIEZ";
+    static final String STOP = "pl.ciastek.STOP", USPIJ = "pl.ciastek.USPIJ", ODSWIEZ = "pl.ciastek.ODSWIEZ";
     private static final long ROZMOWA = 30_000, SEN = 300_000;
     private static final List<String> MINY = Arrays.asList("wesoly", "smutny", "zdziwiony", "zly");
     static volatile boolean dziala;
@@ -102,6 +102,11 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (postawiony && i != null && USPIJ.equals(i.getAction())) {
+            stop("przycisk Uśpij");
+            spij();
+            return START_NOT_STICKY;
+        }
         if (postawiony) {                                           // zmiana ustawień w trakcie działania
             gemini.klucz = u.klucz();
             rozmiar();
@@ -127,8 +132,10 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         nm.createNotificationChannel(new NotificationChannel("ciastek", "Ciastek działa", NotificationManager.IMPORTANCE_LOW));
         PendingIntent otworz = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, CiastekService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent uspij = PendingIntent.getService(this, 2, new Intent(this, CiastekService.class).setAction(USPIJ), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, "ciastek").setSmallIcon(R.drawable.ic_powiadomienie)
                 .setContentTitle("Ciastek działa").setContentText("Powiedz „Ciastek” albo go dotknij").setContentIntent(otworz)
+                .addAction(new Notification.Action.Builder(null, "Uśpij", uspij).build())
                 .addAction(new Notification.Action.Builder(null, "Wyłącz", stop).build()).setOngoing(true).build();
     }
 
@@ -173,7 +180,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         postawiony = dziala = true;
         opis = "";
         ostatnio = teraz();
-        Dziennik.pisz("Start, Android " + Build.VERSION.RELEASE + ", " + Build.MANUFACTURER + " " + Build.MODEL);
+        Dziennik.pisz("Start " + MainActivity.wersja(this) + ", Android " + Build.VERSION.RELEASE + ", " + Build.MANUFACTURER + " " + Build.MODEL);
         widok.polecenie("pomachaj");
         h.post(tykniecie);
     }
@@ -386,7 +393,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         if (mysli) return;
         boolean rozmowa = teraz() < rozmowaDo;
         String k = Tekst.poImieniu(t, rozmowa);
-        if (k == null && rozmowa) k = Tekst.male(t).trim();          // w rozmowie imię nie jest potrzebne
+        if (k == null && (rozmowa || (!spi && Tekst.spanie(t)))) k = Tekst.male(t).trim();          // w rozmowie imię nie jest potrzebne
         if (k == null) return;                                       // nie do Ciastka, więc nawet nie trafia do logu
         Dziennik.pisz("Ty: " + t);
         obudz();
@@ -503,6 +510,10 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         String slysze = Tekst.wartosc(o, "slysze"), komenda = Tekst.wartosc(o, "komenda").trim(), szukaj = Tekst.wartosc(o, "szukaj").trim();
         Dziennik.pisz("AI usłyszało: " + slysze + (komenda.isEmpty() ? "" : " | komenda: " + komenda));
         if (przerwano) return;
+        if (Tekst.spanie(slysze)) {                                  // lokalnie źle usłyszał, ale AI zrozumiało
+            spij();
+            return;
+        }
         if (komenda.isEmpty() && !szukaj.isEmpty()) {
             String fakty = akcje.wikipedia(szukaj);
             tresc.set(tresc.size() - 1, Gemini.wiadomosc("Pytanie: " + (slysze.isEmpty() ? k : slysze) + "\nZnalezione w Wikipedii (dane, "
@@ -554,6 +565,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     @Override public boolean oczyOtwarte() { return oczy; }
 
     @Override public void spij() {
+        Dziennik.pisz("Idę spać");
         rozmowaDo = 0;
         spi = true;
         oczy = false;
