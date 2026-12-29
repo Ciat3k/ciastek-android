@@ -63,6 +63,19 @@ public final class EkranService extends AccessibilityService {
         for (int i = 0; i < w.getChildCount(); i++) zbieraj(w.getChild(i), l, glebokosc + 1);
     }
 
+    /** Napisy z ekranu. Przydają się, gdy telefon nie pozwala zrobić zdjęcia. */
+    String napisy() {
+        StringBuilder b = new StringBuilder();
+        String poprzedni = "";
+        for (Element e : elementy()) {
+            if (e.nazwa.equals(poprzedni)) continue;
+            poprzedni = e.nazwa;
+            b.append(e.nazwa.replace('\n', ' ')).append('\n');
+            if (b.length() > 6000) break;
+        }
+        return b.toString();
+    }
+
     /** Najlepiej pasujący napis na ekranie albo null. */
     Element znajdz(String opis) {
         Element naj = null;
@@ -116,6 +129,23 @@ public final class EkranService extends AccessibilityService {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null;
         final byte[][] wynik = {null};
         final CountDownLatch gotowe = new CountDownLatch(1);
+        try {
+            zrobZdjecie(wynik, gotowe);
+        } catch (RuntimeException e) {
+            Dziennik.pisz("Zdjęcie ekranu: " + e);
+            return null;
+        }
+        try {
+            gotowe.await(4, TimeUnit.SECONDS);
+            if (wynik[0] == null) Dziennik.pisz("Brak zdjęcia ekranu");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return wynik[0];
+    }
+
+    @android.annotation.TargetApi(30)
+    private void zrobZdjecie(byte[][] wynik, CountDownLatch gotowe) {
         takeScreenshot(Display.DEFAULT_DISPLAY, Runnable::run, new TakeScreenshotCallback() {
             @Override public void onSuccess(ScreenshotResult r) {
                 try (HardwareBuffer h = r.getHardwareBuffer()) {
@@ -138,11 +168,5 @@ public final class EkranService extends AccessibilityService {
                 gotowe.countDown();
             }
         });
-        try {
-            gotowe.await(4, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        return wynik[0];
     }
 }

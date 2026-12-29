@@ -41,7 +41,8 @@ final class Akcje {
         void zapytaj(Odpowiedz o);
         void oczy(boolean otwarte);
         void spij();
-        void wylacz();
+        /** calkiem = razem z mikrofonem, inaczej chowa się i czeka na "włącz się". Zwraca, co powiedzieć. */
+        String wylacz(boolean calkiem);
         String spojrz(String pytanie) throws Gemini.Blad;
         boolean oczyOtwarte();
     }
@@ -52,13 +53,6 @@ final class Akcje {
     private static final Pattern RYZYKO = Pattern.compile("kup|zapłać|płat|zamów|usuń|skasuj|wyślij|opublikuj|potwierd|"
             + "zgadzam|akcept|zainstaluj|przelew|subskry|zadzwoń|buy|pay|order|delete|remove|send|post|publish|confirm|"
             + "accept|agree|install|purchase|subscribe|allow|zezw", Pattern.CASE_INSENSITIVE);
-    private static final Pattern ZAMKNIJ_OCZY = Pattern.compile("(zamknij|zasłoń|wyłącz) oczy|nie (patrz|podglądaj)\\b|"
-            + "odwróć wzrok|przestań (patrzeć|podglądać|oglądać)");
-    private static final Pattern PATRZ = Pattern.compile("\\b(zerknij|zerknąć|spójrz|spojrzeć|popatrz|popatrzeć|patrz|patrzeć|"
-            + "obserwuj|oglądaj|rzuć okiem)\\b.*\\bekran|\\b(otwórz|włącz) oczy");
-    private static final Pattern PYTANIE = Pattern.compile("\\b(co|czy|powiedz|przeczytaj|opisz|jak|jaki|jaka|jakie|gdzie|ile|"
-            + "kto|dlaczego|czemu|pomóż|wyjaśnij|przetłumacz|znajdź)\\b");
-    private static final Pattern EKRAN = Pattern.compile("(?=.*\\bekran)(?=.*\\b(widzi|widać|zobacz|przeczytaj|sprawdź|co jest|co mam|opisz))");
     private static final String[][] SZTUCZKI = {
             {"podskocz|skocz|skacz", "skocz", ""}, {"(zrób )?(salto|fikołka)", "salto", ""},
             {"(zrób )?(obróć się|zakręć się|obrót)", "obrot", ""}, {"zatańcz|tańcz|potańcz", "tancz", ""},
@@ -195,9 +189,8 @@ final class Akcje {
     /** Wykonuje komendę. k jest małymi literami, a oryg zachowuje wielkość liter. */
     String wykonaj(String k, String oryg) throws Gemini.Blad {
         Matcher m;
-        if (k.matches("(możesz )?(wyłącz|wyłączyć|zamknij) (się|ciastka)( całkowicie| teraz| już)*|do widzenia|możesz się wyłączyć")) {
-            ciastek.wylacz();
-            return "Do usłyszenia";
+        if (k.matches("(możesz )?(wyłącz|wyłączyć|zamknij) (się|ciastka)( całkowicie| całkiem| zupełnie| teraz| już| proszę)*|do widzenia|możesz się wyłączyć")) {
+            return ciastek.wylacz(k.contains("całkowicie") || k.contains("całkiem") || k.contains("zupełnie"));
         }
         if (k.matches("koniec rozmowy|nie słuchaj|przestań słuchać|cisza") || Tekst.spanie(k)) {
             ciastek.spij();
@@ -234,18 +227,19 @@ final class Akcje {
 
     private String ekran(String k, String oryg) throws Gemini.Blad {
         Matcher m;
-        if (ZAMKNIJ_OCZY.matcher(k).find()) {
+        if (k.matches("(czy )?(ty )?(teraz )?(patrzysz|widzisz mój ekran|masz otwarte oczy).*"))
+            return ciastek.oczyOtwarte() ? "Tak, patrzę" : "Nie, mam zamknięte oczy";
+        String oczy = Tekst.oczy(k);
+        if ("zamknij".equals(oczy)) {
             ciastek.oczy(false);
             return "Zamykam oczy, już nie patrzę";
         }
-        if (k.matches("(czy )?(ty )?(teraz )?(patrzysz|widzisz mój ekran|masz otwarte oczy).*"))
-            return ciastek.oczyOtwarte() ? "Tak, patrzę" : "Nie, mam zamknięte oczy";
-        if (PATRZ.matcher(k).find()) {
+        if (oczy != null) {
             if (ekran() == null) return bezEkranu();
+            if (oczy.equals("pytaj")) return ciastek.spojrz(k);
             ciastek.oczy(true);
-            return PYTANIE.matcher(k).find() ? ciastek.spojrz(k) : "Dobra, patrzę";
+            return "Dobra, patrzę";
         }
-        if (EKRAN.matcher(k).find()) return ekran() == null ? bezEkranu() : ciastek.spojrz(k);
         m = Pattern.compile("(?:kliknij|naciśnij|dotknij)(?: mi)?(?: (?:w|na))?(?: przycisk| ikonę)?\\s+(.+)").matcher(k);
         if (m.matches()) {
             if (ekran() == null) return bezEkranu();

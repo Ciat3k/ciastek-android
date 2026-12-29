@@ -46,8 +46,8 @@ public final class MainActivity extends Activity {
     private final Runnable co = new Runnable() {
         @Override public void run() {
             for (Runnable r : odswiezane) r.run();
-            start.setText(CiastekService.dziala ? "Wyłącz Ciastka" : "Włącz Ciastka");
-            stan.setText(!CiastekService.opis.isEmpty() ? CiastekService.opis : CiastekService.dziala
+            start.setText(CiastekService.ukryty ? "Pokaż Ciastka" : CiastekService.dziala ? "Wyłącz Ciastka" : "Włącz Ciastka");
+            stan.setText(CiastekService.ukryty ? "Jestem ukryty, ale słucham. Powiedz „Ciastek, włącz się”" : !CiastekService.opis.isEmpty() ? CiastekService.opis : CiastekService.dziala
                     ? "Działam. Powiedz „Ciastek, która godzina?”" : "Daj zgody poniżej i włącz mnie");
             h.postDelayed(this, 1000);
         }
@@ -131,6 +131,7 @@ public final class MainActivity extends Activity {
         k = karta("Słuchanie");
         przelacznik(k, "Czekaj na „Ciastek”. Bez tego słucha dopiero po dotknięciu i zużywa mniej baterii", u.tryb().equals("imie"),
                 v -> u.ustaw("tryb", v ? "imie" : "dotyk"));
+        przelacznik(k, "Po „wyłącz się” schowaj się i czekaj na „włącz się”. Mikrofon wtedy dalej działa", u.ukrywanie(), v -> u.ustaw("ukrywanie", v));
         przelacznik(k, "Słuchaj też przy zgaszonym ekranie. Mocno zużywa baterię", u.zgaszony(), v -> u.ustaw("zgaszony", v));
         przelacznik(k, "Wysyłaj nagranie pytania do Gemini, wtedy lepiej rozumie", u.nagranie(), v -> u.ustaw("nagranie", v));
         suwak(k, "cisza", 8, 30, u.cisza(), v -> "Czeka po zdaniu: " + v / 10 + "," + v % 10 + " s");
@@ -208,7 +209,8 @@ public final class MainActivity extends Activity {
 
     private void przelacz() {
         Intent i = new Intent(this, CiastekService.class);
-        if (CiastekService.dziala) stopService(i);
+        if (CiastekService.ukryty) startService(i.setAction(CiastekService.POKAZ));
+        else if (CiastekService.dziala) stopService(i);
         else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) mikrofon();
         else if (!Settings.canDrawOverlays(this))
             otworz(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));

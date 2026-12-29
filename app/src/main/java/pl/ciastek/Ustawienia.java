@@ -25,6 +25,7 @@ final class Ustawienia {
     String glos() { return p.getString("glos", ""); }
     boolean zgaszony() { return p.getBoolean("zgaszony", false); }
     boolean rozmowy() { return p.getBoolean("rozmowy", true); }
+    boolean ukrywanie() { return p.getBoolean("ukrywanie", true); }
     boolean dymek() { return p.getBoolean("dymek", true); }
 
     void ustaw(String nazwa, String v) { p.edit().putString(nazwa, v).apply(); }

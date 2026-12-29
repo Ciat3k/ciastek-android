@@ -202,6 +202,40 @@ final class Tekst {
         return naj;
     }
 
+    private static boolean rdzen(String[] slowa, String... rdzenie) {
+        for (String s : slowa) for (String r : rdzenie) if (s.startsWith(r)) return true;
+        return false;
+    }
+
+    /** "zamknij", "patrz" (tylko patrzy), "pytaj" (patrzy i odpowiada) albo null, gdy nie chodzi o ekran. */
+    static String oczy(String k) {
+        String t = male(k).replaceAll("[,.!?]", " ").trim();
+        String[] s = t.split("\\s+");
+        boolean ekran = rdzen(s, "ekran", "ekrań", "wyświetlacz"), oko = rdzen(s, "oczy", "oczu", "oczki");
+        boolean patrzenie = rdzen(s, "zerk", "zerek", "spójrz", "spojrz", "spójż", "popatrz", "patrz", "obserw", "ogląd", "obejrz", "podgląd", "rzuć");
+        if (oko && rdzen(s, "zamkn", "zamyk", "zasło", "wyłącz") || patrzenie && rdzen(s, "nie", "przesta", "skończ", "koniec")
+                || t.contains("odwróć wzrok")) return "zamknij";
+        if (oko && rdzen(s, "otw", "włącz")) return "patrz";
+        if (!ekran) return null;
+        boolean pyta = false;
+        for (String x : s) pyta |= Arrays.asList("co", "czy", "powiedz", "przeczytaj", "opisz", "jak", "jaki", "jaka", "jakie", "gdzie", "ile",
+                "kto", "dlaczego", "czemu", "pomóż", "wyjaśnij", "przetłumacz", "znajdź", "który", "która", "które").contains(x);
+        if (patrzenie) return pyta ? "pytaj" : "patrz";
+        return rdzen(s, "widz", "widać", "zobacz", "przeczyt", "opisz", "sprawdź", "przetłum") || t.matches("(a |no |to )?co (jest|mam|masz) .*") ? "pytaj" : null;
+    }
+
+    /** "włącz się", także trochę źle usłyszane, ale nigdy "wyłącz się". Po tym ukryty Ciastek wraca. */
+    static boolean wracaj(String k) {
+        String t = male(k).replaceAll("[,.!?]", " ").trim();
+        String[] s = t.split("\\s+");
+        if (s.length > 6 || rdzen(s, "wył", "nie")) return false;
+        boolean imie = false;
+        for (String x : s) imie |= IMIONA.contains(x);
+        String bez = t.replaceAll("(^|\\s)(" + String.join("|", IMIONA) + "|hej|ej|no|dobra|już|teraz|możesz|proszę)(?=\\s|$)", " ").replaceAll("\\s+", " ").trim();
+        if (bez.matches("(włącz|włączaj|włączyć|włącza|włączysz|łącz|obudź|pokaż) (się|sie)")) return true;
+        return imie && bez.matches("wróć|wracaj|wstawaj|pobudka|chodź|chodź tu|gdzie jesteś|cześć|siema|dzień dobry");
+    }
+
     /** Co Ciastek ma zrobić. "" = samo imię albo powitanie, null = to nie do niego. */
     static String komenda(String t, boolean rozmowa, boolean spi) {
         String k = poImieniu(t, rozmowa), cale = male(t).trim();
