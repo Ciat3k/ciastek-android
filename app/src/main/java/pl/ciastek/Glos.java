@@ -7,6 +7,8 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -20,6 +22,7 @@ final class Glos {
     private final Sluchacz sluchacz;
     private final Ustawienia u;
     private int nr;
+    private String ustawiony = "";
 
     Glos(Context c, Ustawienia u, Sluchacz sluchacz) {
         this.u = u;
@@ -44,21 +47,51 @@ final class Glos {
         });
     }
 
-    /** Najładniejszy polski głos, który działa bez internetu. */
-    private void wybierzGlos() {
+    /** Polskie głosy, które działają bez internetu, zawsze w tej samej kolejności. */
+    List<Voice> glosy() {
+        List<Voice> l = new ArrayList<>();
         try {
-            Set<Voice> glosy = tts.getVoices();
-            if (glosy == null) return;
-            Voice najlepszy = null;
-            for (Voice v : glosy) {
-                if (!v.getLocale().getLanguage().equals("pl") || v.isNetworkConnectionRequired()
-                        || v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
-                if (najlepszy == null || v.getQuality() > najlepszy.getQuality()) najlepszy = v;
-            }
-            if (najlepszy != null) tts.setVoice(najlepszy);
+            Set<Voice> wszystkie = tts != null ? tts.getVoices() : null;
+            if (wszystkie != null) for (Voice v : wszystkie)
+                if (v.getLocale().getLanguage().equals("pl") && !v.isNetworkConnectionRequired()
+                        && !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) l.add(v);
         } catch (RuntimeException e) {
-            Dziennik.pisz("Wybór głosu: " + e);
+            Dziennik.pisz("Lista głosów: " + e);
         }
+        l.sort((a, b) -> a.getName().compareTo(b.getName()));
+        return l;
+    }
+
+    /** Głos wybrany w aplikacji, a gdy żadnego nie wybrano, najładniejszy. */
+    private void wybierzGlos() {
+        ustawiony = u.glos();
+        Voice najlepszy = null;
+        for (Voice v : glosy()) {
+            if (v.getName().equals(ustawiony)) {
+                najlepszy = v;
+                break;
+            }
+            if (najlepszy == null || v.getQuality() > najlepszy.getQuality()) najlepszy = v;
+        }
+        if (najlepszy != null) tts.setVoice(najlepszy);
+    }
+
+    /** Przełącza na kolejny głos i mówi nim próbkę. Zwraca opis, np. "Głos 2 z 5". */
+    String nastepny() {
+        List<Voice> l = glosy();
+        if (!gotowy || l.isEmpty()) return "Nie widzę polskich głosów w telefonie";
+        Voice teraz = tts.getVoice();
+        int nr = -1;
+        for (int i = 0; i < l.size(); i++) if (teraz != null && l.get(i).getName().equals(teraz.getName())) nr = i;
+        nr = (nr + 1) % l.size();
+        u.ustaw("glos", l.get(nr).getName());
+        probka();
+        return "Głos " + (nr + 1) + " z " + l.size();
+    }
+
+    void probka() {
+        cicho();
+        mow("Cześć, tu Ciastek! Czy taki głos Ci pasuje?");
     }
 
     private void koniecJednego() {
@@ -71,6 +104,7 @@ final class Glos {
     /** Dokłada zdanie do kolejki. */
     void mow(String tekst) {
         if (!gotowy || tekst.trim().isEmpty()) return;
+        if (!u.glos().equals(ustawiony)) wybierzGlos();              // zmieniony w aplikacji
         float tempo = u.tempo() / 100f, wysokosc = u.wysokosc() / 100f;
         if (u.charakter().equals("szalony")) { tempo *= 1.15f; wysokosc *= 1.2f; }
         tts.setSpeechRate(tempo);

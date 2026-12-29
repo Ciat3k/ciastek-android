@@ -22,6 +22,7 @@ final class Ustawienia {
     int wysokosc() { return p.getInt("wysokosc", 125); }
     int tempo() { return p.getInt("tempo", 108); }
     boolean nagranie() { return p.getBoolean("nagranie", true); }
+    String glos() { return p.getString("glos", ""); }
     boolean zgaszony() { return p.getBoolean("zgaszony", false); }
     boolean dymek() { return p.getBoolean("dymek", true); }
 

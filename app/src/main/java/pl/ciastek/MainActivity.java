@@ -40,6 +40,7 @@ public final class MainActivity extends Activity {
     private Button start;
     private TextView stan;
     private CiastekView ciastko;
+    private Glos glos;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final java.util.List<Runnable> odswiezane = new java.util.ArrayList<>();
     private final Runnable co = new Runnable() {
@@ -59,6 +60,7 @@ public final class MainActivity extends Activity {
         super.onCreate(b);
         Dziennik.otworz(this);
         u = new Ustawienia(this);
+        glos = new Glos(this, u, tak -> { });
         ScrollView s = new ScrollView(this);
         s.setBackgroundColor(KREM);
         s.setFillViewport(true);
@@ -128,12 +130,17 @@ public final class MainActivity extends Activity {
         przelacznik(k, "Wysyłaj nagranie pytania do Gemini, wtedy lepiej rozumie", u.nagranie(), v -> u.ustaw("nagranie", v));
         suwak(k, "cisza", 8, 30, u.cisza(), v -> "Czeka po zdaniu: " + v / 10 + "," + v % 10 + " s");
 
-        k = karta("Wygląd i głos");
-        suwak(k, "wielkosc", 70, 240, u.wielkosc(), v -> "Wielkość: " + v);
+        k = karta("Głos");
+        TextView ktory = tekst(k, "Klikaj, aż trafisz na głos, który Ci pasuje. Męskie i damskie są wymieszane.", 14, false);
+        przycisk(k, "Następny głos", v -> ktory.setText(glos.nastepny()));
+        przycisk(k, "Posłuchaj próbki", v -> glos.probka());
         suwak(k, "tempo", 60, 180, u.tempo(), v -> "Szybkość mówienia: " + v + "%");
         suwak(k, "wysokosc", 60, 190, u.wysokosc(), v -> "Wysokość głosu: " + v + "%");
+        przycisk(k, "Pobierz głosy w telefonie", v -> otworz(new Intent("com.android.settings.TTS_SETTINGS")));
+
+        k = karta("Wygląd");
+        suwak(k, "wielkosc", 70, 240, u.wielkosc(), v -> "Wielkość: " + v);
         przelacznik(k, "Dymek z tekstem", u.dymek(), v -> u.ustaw("dymek", v));
-        przycisk(k, "Głosy w telefonie", v -> otworz(new Intent("com.android.settings.TTS_SETTINGS")));
 
         k = karta("Pogoda");
         EditText miasto = pole(k, "Miejscowość", u.miasto(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -169,6 +176,11 @@ public final class MainActivity extends Activity {
         h.removeCallbacks(co);
         ciastko.widoczny(false);
         super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        glos.zamknij();
+        super.onDestroy();
     }
 
     private void mikrofon() {
