@@ -1,0 +1,286 @@
+package pl.ciastek;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.function.BooleanSupplier;
+import java.util.function.IntFunction;
+
+/** Ekran aplikacji: zgody, klucz i ustawienia. */
+public final class MainActivity extends Activity {
+    private static final int BRAZ = Color.rgb(60, 31, 18), KREM = Color.rgb(255, 246, 229), BIEL = Color.rgb(255, 252, 246), CZERWONY = Color.rgb(200, 52, 46);
+    private Ustawienia u;
+    private LinearLayout srodek;
+    private Button start;
+    private TextView stan;
+    private CiastekView ciastko;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final java.util.List<Runnable> odswiezane = new java.util.ArrayList<>();
+    private final Runnable co = new Runnable() {
+        @Override public void run() {
+            for (Runnable r : odswiezane) r.run();
+            start.setText(CiastekService.dziala ? "Wyłącz Ciastka" : "Włącz Ciastka");
+            stan.setText(!CiastekService.opis.isEmpty() ? CiastekService.opis : CiastekService.dziala
+                    ? "Działam. Powiedz „Ciastek, która godzina?”" : "Daj zgody poniżej i włącz mnie");
+            h.postDelayed(this, 1000);
+        }
+    };
+
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    @SuppressLint("BatteryLife")
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Dziennik.otworz(this);
+        u = new Ustawienia(this);
+        ScrollView s = new ScrollView(this);
+        s.setBackgroundColor(KREM);
+        s.setFillViewport(true);
+        LinearLayout zew = new LinearLayout(this);
+        zew.setGravity(Gravity.CENTER_HORIZONTAL);
+        srodek = new LinearLayout(this);
+        srodek.setOrientation(LinearLayout.VERTICAL);
+        srodek.setPadding(dp(18), dp(14), dp(18), dp(40));
+        int szer = Math.min(getResources().getDisplayMetrics().widthPixels, dp(600));       // na tablecie nie rozciąga się na cały ekran
+        zew.addView(srodek, new LinearLayout.LayoutParams(szer, ViewGroup.LayoutParams.WRAP_CONTENT));
+        s.addView(zew);
+        setContentView(s);
+
+        ciastko = new CiastekView(this, new CiastekView.Dotyk() {
+            @Override public void klik() { ciastko.polecenie("salto"); }
+            @Override public void dlugo() { ciastko.polecenie("tancz"); }
+            @Override public void przesun(float x, float y, boolean k) { }
+            @Override public void wysokosc(double w) { ciastko.setTranslationY((float) (-w * ciastko.getHeight() * .4)); }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(170), dp(170));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = dp(20);
+        srodek.addView(ciastko, lp);
+        TextView tytul = tekst(srodek, "Ciastek", 30, true);
+        tytul.setGravity(Gravity.CENTER);
+        stan = tekst(srodek, "", 15, false);
+        stan.setGravity(Gravity.CENTER);
+        start = przycisk(srodek, "Włącz Ciastka", v -> przelacz());
+        start.setTextSize(18);
+
+        LinearLayout k = karta("Zgody");
+        zgoda(k, "Mikrofon i powiadomienia", "Bez mikrofonu Ciastek nie słyszy.",
+                () -> checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED, this::mikrofon);
+        zgoda(k, "Wyświetlanie nad aplikacjami", "Żeby było go widać nad innymi aplikacjami.", () -> Settings.canDrawOverlays(this),
+                () -> otworz(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
+        zgoda(k, "Praca w tle", "Żeby telefon go nie zamykał.",
+                () -> ((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName()),
+                () -> otworz(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
+        zgoda(k, "Patrzenie i klikanie (nieobowiązkowe)", "Po włączeniu Ciastek może czytać ekran i klikać, gdy go poprosisz. Ekran wysyła do "
+                + "Gemini tylko na prośbę albo gdy ma założone okulary. Gdy telefon blokuje włączenie: Informacje o aplikacji, trzy kropki, "
+                + "„Zezwól na ustawienia z ograniczeniami”.", () -> EkranService.ja != null,
+                () -> otworz(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        przycisk(k, "Informacje o aplikacji", v -> otworz(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+
+        k = karta("Klucz Gemini");
+        tekst(k, "Ten sam co na komputerze. Zostaje tylko w tym telefonie.", 14, false);
+        EditText klucz = pole(k, "Wklej klucz", u.klucz(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        przycisk(k, "Zapisz klucz", v -> {
+            u.ustaw("klucz", klucz.getText().toString().trim());
+            odswiezUsluge();
+            Toast.makeText(this, "Zapisane", Toast.LENGTH_SHORT).show();
+        });
+
+        k = karta("Słuchanie");
+        przelacznik(k, "Czekaj na „Ciastek”. Bez tego słucha dopiero po dotknięciu i zużywa mniej baterii", u.tryb().equals("imie"),
+                v -> u.ustaw("tryb", v ? "imie" : "dotyk"));
+        przelacznik(k, "Słuchaj też przy zgaszonym ekranie. Mocno zużywa baterię", u.zgaszony(), v -> u.ustaw("zgaszony", v));
+        przelacznik(k, "Wysyłaj nagranie pytania do Gemini, wtedy lepiej rozumie", u.nagranie(), v -> u.ustaw("nagranie", v));
+        suwak(k, "cisza", 8, 30, u.cisza(), v -> "Czeka po zdaniu: " + v / 10 + "," + v % 10 + " s");
+
+        k = karta("Wygląd i głos");
+        suwak(k, "wielkosc", 70, 240, u.wielkosc(), v -> "Wielkość: " + v);
+        suwak(k, "tempo", 60, 180, u.tempo(), v -> "Szybkość mówienia: " + v + "%");
+        suwak(k, "wysokosc", 60, 190, u.wysokosc(), v -> "Wysokość głosu: " + v + "%");
+        przelacznik(k, "Dymek z tekstem", u.dymek(), v -> u.ustaw("dymek", v));
+        przycisk(k, "Głosy w telefonie", v -> otworz(new Intent("com.android.settings.TTS_SETTINGS")));
+
+        k = karta("Pogoda");
+        EditText miasto = pole(k, "Miejscowość", u.miasto(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        przycisk(k, "Zapisz miejscowość", v -> {
+            String m = miasto.getText().toString().trim();
+            if (!m.isEmpty()) u.ustaw("miasto", m);
+            Toast.makeText(this, "Zapisane", Toast.LENGTH_SHORT).show();
+        });
+
+        k = karta("Coś nie działa?");
+        tekst(k, "Log zawiera to, co mówisz do Ciastka, i jego odpowiedzi. Klucza w nim nie ma.", 14, false);
+        przycisk(k, "Wyślij log", v -> {
+            Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "latest.log").putExtra(Intent.EXTRA_TEXT, Dziennik.czytaj());
+            startActivity(Intent.createChooser(i, "Wyślij log"));
+        });
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        ciastko.widoczny(true);
+        h.post(co);
+    }
+
+    @Override protected void onPause() {
+        h.removeCallbacks(co);
+        ciastko.widoczny(false);
+        super.onPause();
+    }
+
+    private void mikrofon() {
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}, 1);
+        else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+    }
+
+    private void przelacz() {
+        Intent i = new Intent(this, CiastekService.class);
+        if (CiastekService.dziala) stopService(i);
+        else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) mikrofon();
+        else if (!Settings.canDrawOverlays(this))
+            otworz(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+        else startForegroundService(i);
+    }
+
+    private void odswiezUsluge() {
+        if (CiastekService.dziala) startService(new Intent(this, CiastekService.class).setAction(CiastekService.ODSWIEZ));
+    }
+
+    private void otworz(Intent i) {
+        try {
+            startActivity(i);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "Ten telefon nie ma takiego ekranu", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ----- klocki ekranu -----
+
+    private GradientDrawable tlo(int kolor, int promien) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(kolor);
+        g.setCornerRadius(dp(promien));
+        return g;
+    }
+
+    private LinearLayout karta(String tytul) {
+        LinearLayout k = new LinearLayout(this);
+        k.setOrientation(LinearLayout.VERTICAL);
+        k.setPadding(dp(16), dp(14), dp(16), dp(14));
+        k.setBackground(tlo(BIEL, 18));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(16);
+        srodek.addView(k, lp);
+        tekst(k, tytul, 19, true);
+        return k;
+    }
+
+    private TextView tekst(LinearLayout gdzie, String t, int wielkosc, boolean gruby) {
+        TextView v = new TextView(this);
+        v.setText(t);
+        v.setTextSize(wielkosc);
+        v.setTextColor(BRAZ);
+        if (gruby) v.setTypeface(Typeface.DEFAULT_BOLD);
+        v.setPadding(0, dp(4), 0, dp(4));
+        gdzie.addView(v, new LinearLayout.LayoutParams(-1, -2));
+        return v;
+    }
+
+    private Button przycisk(LinearLayout gdzie, String t, View.OnClickListener co) {
+        Button p = new Button(this);
+        p.setText(t);
+        p.setAllCaps(false);
+        p.setTextSize(15);
+        p.setTextColor(Color.WHITE);
+        p.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), tlo(CZERWONY, 14), null));
+        p.setOnClickListener(co);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(50));
+        lp.topMargin = dp(8);
+        gdzie.addView(p, lp);
+        return p;
+    }
+
+    private void zgoda(LinearLayout k, String nazwa, String po, BooleanSupplier jest, Runnable popros) {
+        TextView t = tekst(k, nazwa, 16, true);
+        tekst(k, po, 14, false);
+        Button p = przycisk(k, "Włącz", v -> popros.run());
+        odswiezane.add(() -> {
+            boolean ok = jest.getAsBoolean();
+            t.setText(ok ? "✓ " + nazwa : nazwa);
+            p.setVisibility(ok ? View.GONE : View.VISIBLE);
+        });
+    }
+
+    private EditText pole(LinearLayout k, String podpowiedz, String v, int typ) {
+        EditText e = new EditText(this);
+        e.setHint(podpowiedz);
+        e.setInputType(typ);
+        e.setText(v);
+        e.setTextColor(BRAZ);
+        e.setHintTextColor(Color.rgb(130, 96, 74));
+        k.addView(e, new LinearLayout.LayoutParams(-1, dp(52)));
+        return e;
+    }
+
+    private interface Zmiana { void na(boolean v); }
+
+    private void przelacznik(LinearLayout k, String t, boolean v, Zmiana z) {
+        CheckBox c = new CheckBox(this);
+        c.setText(t);
+        c.setTextSize(15);
+        c.setTextColor(BRAZ);
+        c.setButtonTintList(ColorStateList.valueOf(CZERWONY));
+        c.setMinHeight(dp(48));
+        c.setChecked(v);
+        c.setOnCheckedChangeListener((w, n) -> {
+            z.na(n);
+            odswiezUsluge();
+        });
+        k.addView(c, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void suwak(LinearLayout k, String nazwa, int od, int doIlu, int teraz, IntFunction<String> opis) {
+        TextView t = tekst(k, opis.apply(teraz), 15, false);
+        SeekBar s = new SeekBar(this);
+        s.setMax(doIlu - od);
+        s.setProgress(teraz - od);
+        s.setProgressTintList(ColorStateList.valueOf(CZERWONY));
+        s.setThumbTintList(ColorStateList.valueOf(CZERWONY));
+        s.setContentDescription(opis.apply(teraz));
+        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar x, int v, boolean czlowiek) { t.setText(opis.apply(od + v)); }
+            @Override public void onStartTrackingTouch(SeekBar x) { }
+            @Override public void onStopTrackingTouch(SeekBar x) {
+                u.ustaw(nazwa, od + x.getProgress());
+                odswiezUsluge();
+            }
+        });
+        k.addView(s, new LinearLayout.LayoutParams(-1, dp(44)));
+    }
+}

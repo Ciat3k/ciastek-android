@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opis_ekranu">Ciastek czyta napisy na ekranie i klika tylko wtedy, gdy go o to poprosisz. Pól z hasłami nie czyta.</string>
+    <color name="krem">#FFF6E5</color>
+    <style name="Ciastek" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#C8342E</item>
+        <item name="android:statusBarColor">@color/krem</item>
+        <item name="android:navigationBarColor">#3C1F12</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/krem</item>
+    </style>
+</resources>

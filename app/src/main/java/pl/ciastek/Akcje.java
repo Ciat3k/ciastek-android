@@ -1,0 +1,429 @@
+package pl.ciastek;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ResolveInfo;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.os.SystemClock;
+import android.provider.AlarmClock;
+import android.provider.Settings;
+import android.view.KeyEvent;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Komendy, które Ciastek wykonuje sam, bez pytania AI. AI też może użyć tylko tych. */
+final class Akcje {
+    /** Odpowiedź na pytanie Ciastka. null = nie na temat. */
+    interface Odpowiedz { String na(String k); }
+
+    interface Ciastek {
+        void postac(String polecenie);
+        void zapytaj(Odpowiedz o);
+        void oczy(boolean otwarte);
+        void spij();
+        void wylacz();
+        String spojrz(String pytanie) throws Gemini.Blad;
+        boolean oczyOtwarte();
+    }
+
+    /** Zwracane, gdy Ciastek nie zna komendy. */
+    static final String NIE_ZNAM = new String("?");
+
+    private static final Pattern RYZYKO = Pattern.compile("kup|zapłać|płat|zamów|usuń|skasuj|wyślij|opublikuj|potwierd|"
+            + "zgadzam|akcept|zainstaluj|przelew|subskry|zadzwoń|buy|pay|order|delete|remove|send|post|publish|confirm|"
+            + "accept|agree|install|purchase|subscribe|allow|zezw", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ZAMKNIJ_OCZY = Pattern.compile("(zamknij|zasłoń|wyłącz) oczy|nie (patrz|podglądaj)\\b|"
+            + "odwróć wzrok|przestań (patrzeć|podglądać|oglądać)");
+    private static final Pattern PATRZ = Pattern.compile("\\b(zerknij|zerknąć|spójrz|spojrzeć|popatrz|popatrzeć|patrz|patrzeć|"
+            + "obserwuj|oglądaj|rzuć okiem)\\b.*\\bekran|\\b(otwórz|włącz) oczy");
+    private static final Pattern PYTANIE = Pattern.compile("\\b(co|czy|powiedz|przeczytaj|opisz|jak|jaki|jaka|jakie|gdzie|ile|"
+            + "kto|dlaczego|czemu|pomóż|wyjaśnij|przetłumacz|znajdź)\\b");
+    private static final Pattern EKRAN = Pattern.compile("(?=.*\\bekran)(?=.*\\b(widzi|widać|zobacz|przeczytaj|sprawdź|co jest|co mam|opisz))");
+    private static final String[][] SZTUCZKI = {
+            {"podskocz|skocz|skacz", "skocz", ""}, {"(zrób )?(salto|fikołka)", "salto", ""},
+            {"(zrób )?(obróć się|zakręć się|obrót)", "obrot", ""}, {"zatańcz|tańcz|potańcz", "tancz", ""},
+            {"pomachaj", "pomachaj", ""}, {"zaśmiej się|śmiej się", "smiej", "Ha ha ha!"},
+            {"obudź się|wstawaj|pobudka", "obudz", "Już nie śpię!"},
+            {"pokaż się|chodź tu|chodź tutaj|powiększ się|na środek", "duzy", "Jestem!"},
+            {"schowaj się|zmniejsz się|(wracaj |wróć |idź )?do rogu|na miejsce", "maly", ""},
+            {"(załóż|ubierz) .*czapk\\S*", "czapka", "Pasuje mi?"}, {"(zdejmij|ściągnij) .*czapk\\S*", "bezczapki", ""},
+            {"(załóż|ubierz) .*słuchawk\\S*", "sluchawki", "Teraz to gram!"},
+            {"(zdejmij|ściągnij) .*słuchawk\\S*", "bezsluchawek", ""}};
+
+    private final Context c;
+    private final Ustawienia u;
+    private final Ciastek ciastek;
+    private Map<String, String> aplikacje;
+    private long aplikacjeZ;
+
+    Akcje(Context c, Ustawienia u, Ciastek ciastek) {
+        this.c = c;
+        this.u = u;
+        this.ciastek = ciastek;
+    }
+
+    // ----- pomocnicze -----
+
+    /** {nazwa aplikacji: pakiet} */
+    synchronized Map<String, String> aplikacje() {
+        if (aplikacje == null || SystemClock.elapsedRealtime() - aplikacjeZ > 300_000) {
+            Map<String, String> m = new TreeMap<>();
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            for (ResolveInfo r : c.getPackageManager().queryIntentActivities(i, 0))
+                if (!r.activityInfo.packageName.equals(c.getPackageName()))
+                    m.putIfAbsent(r.loadLabel(c.getPackageManager()).toString(), r.activityInfo.packageName);
+            aplikacje = m;
+            aplikacjeZ = SystemClock.elapsedRealtime();
+        }
+        return aplikacje;
+    }
+
+    private boolean start(Intent i) {
+        try {
+            c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Dziennik.pisz("Nie otworzyło się: " + e);
+            return false;
+        }
+    }
+
+    private boolean strona(String adres) { return start(new Intent(Intent.ACTION_VIEW, Uri.parse(adres))); }
+
+    private static String url(String s) {
+        try {
+            return URLEncoder.encode(s, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return "";
+        }
+    }
+
+    private static JSONObject pobierz(String adres) throws Exception {
+        HttpURLConnection p = (HttpURLConnection) new URL(adres).openConnection();
+        p.setConnectTimeout(8000);
+        p.setReadTimeout(12000);
+        p.setRequestProperty("User-Agent", "CiastekAndroid/1.0");
+        return new JSONObject(Gemini.czytaj(p.getInputStream()));
+    }
+
+    private String potwierdz(String pytanie, java.util.function.Supplier<String> co) {
+        ciastek.zapytaj(k -> k.matches(".*\\b(tak|potwierdzam|jasne|dawaj)\\b.*") && !k.contains("nie") ? co.get()
+                : k.matches(".*\\bnie\\b.*") ? "Dobra, nie robię" : null);
+        return pytanie + " Powiedz tak albo nie.";
+    }
+
+    private EkranService ekran() { return EkranService.ja; }
+
+    private String bezEkranu() {
+        start(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        return "Do tego muszę widzieć ekran. Włącz mnie w ułatwieniach dostępu, właśnie je otwieram";
+    }
+
+    /** Skrócony tekst z sieci. Najpierw Wikipedia, a gdy nic nie ma, zwraca pusty napis. */
+    String wikipedia(String haslo) {
+        try {
+            JSONObject strony = pobierz("https://pl.wikipedia.org/w/api.php?action=query&format=json&generator=search"
+                    + "&gsrlimit=3&prop=extracts&exintro=1&explaintext=1&exlimit=3&gsrsearch=" + url(haslo))
+                    .optJSONObject("query");
+            strony = strony == null ? null : strony.optJSONObject("pages");
+            if (strony == null) return "";
+            StringBuilder b = new StringBuilder();
+            for (java.util.Iterator<String> it = strony.keys(); it.hasNext(); ) {
+                JSONObject s = strony.getJSONObject(it.next());
+                String t = s.optString("extract");
+                b.append("- ").append(s.optString("title")).append(": ").append(t, 0, Math.min(600, t.length())).append('\n');
+            }
+            return b.toString();
+        } catch (Exception e) {
+            Dziennik.pisz("Wikipedia: " + e);
+            return "";
+        }
+    }
+
+    // ----- komendy -----
+
+    /** Wykonuje komendę. k jest małymi literami, a oryg zachowuje wielkość liter. */
+    String wykonaj(String k, String oryg) throws Gemini.Blad {
+        Matcher m;
+        if (k.matches("(możesz )?(wyłącz|wyłączyć|zamknij) (się|ciastka)( całkowicie| teraz| już)*|do widzenia|możesz się wyłączyć")) {
+            ciastek.wylacz();
+            return "Do usłyszenia";
+        }
+        if (k.matches("koniec rozmowy|nie słuchaj|śpij|cisza") || (k.split(" ").length <= 9
+                && k.matches(".*\\b(idź|idz|możesz iść|możesz dalej) spać\\b.*"))) {
+            ciastek.spij();
+            return "";
+        }
+        for (String[] s : SZTUCZKI)
+            if (k.matches("(no |to |teraz )?(" + s[0] + ")")) {
+                ciastek.postac(s[1]);
+                return s[2];
+            }
+        if (k.split(" ").length <= 8 && k.matches(".*\\b(ze ?sraj|zesrasz|zesrać|zesrał\\S*)\\b.*")) {
+            ciastek.postac("kupa");
+            SystemClock.sleep(1900);
+            return "Ups. Zesrałem się";
+        }
+        m = Pattern.compile("\\b(?:bądź|zachowuj się|charakter)\\b.*\\b(normaln|zwykł|sarkastyczn|mił|szalon)").matcher(k);
+        if (m.find()) {
+            String ch = m.group(1).startsWith("sark") ? "sarkastyczny" : m.group(1).startsWith("mił") ? "miły"
+                    : m.group(1).startsWith("szal") ? "szalony" : "normalny";
+            u.ustaw("charakter", ch);
+            return ch.equals("sarkastyczny") ? "O, świetnie, właśnie tego brakowało temu światu" : ch.equals("miły")
+                    ? "Jasne, z przyjemnością!" : ch.equals("szalony") ? "Juhuu! Czekolada w mózgu, startujemy!" : "Dobra, wracam do normalności";
+        }
+        if (k.matches("(co|w czym) .*(umiesz|potrafisz|pomóc|możesz (dla mnie )?zrobić).*|pomoc|jakie (masz|znasz) (funkcje|komendy).*"))
+            return "Otwieram aplikacje, szukam w internecie i na YouTube, ustawiam minutnik, budzik i głośność, włączam latarkę, "
+                    + "zapisuję notatki i listy, sprawdzam pogodę, a gdy pozwolisz, patrzę na ekran i klikam. I tańczę!";
+
+        String e = ekran(k, oryg);
+        if (e != NIE_ZNAM) return e;
+        String z = zapiski(k, oryg);
+        if (z != NIE_ZNAM) return z;
+        return telefon(k);
+    }
+
+    private String ekran(String k, String oryg) throws Gemini.Blad {
+        Matcher m;
+        if (ZAMKNIJ_OCZY.matcher(k).find()) {
+            ciastek.oczy(false);
+            return "Zamykam oczy, już nie patrzę";
+        }
+        if (k.matches("(czy )?(ty )?(teraz )?(patrzysz|widzisz mój ekran|masz otwarte oczy).*"))
+            return ciastek.oczyOtwarte() ? "Tak, patrzę" : "Nie, mam zamknięte oczy";
+        if (PATRZ.matcher(k).find()) {
+            if (ekran() == null) return bezEkranu();
+            ciastek.oczy(true);
+            return PYTANIE.matcher(k).find() ? ciastek.spojrz(k) : "Dobra, patrzę";
+        }
+        if (EKRAN.matcher(k).find()) return ekran() == null ? bezEkranu() : ciastek.spojrz(k);
+        m = Pattern.compile("(?:kliknij|naciśnij|dotknij)(?: mi)?(?: (?:w|na))?(?: przycisk| ikonę)?\\s+(.+)").matcher(k);
+        if (m.matches()) {
+            if (ekran() == null) return bezEkranu();
+            final EkranService.Element el = ekran().znajdz(m.group(1));
+            if (el == null) return "Nie widzę tego na ekranie";
+            if (RYZYKO.matcher(el.nazwa).find())
+                return potwierdz("Na pewno kliknąć: " + skroc(el.nazwa) + "?", () -> klik(el));
+            return klik(el);
+        }
+        m = Pattern.compile("(?:wpisz|napisz tekst)\\s+(.+)").matcher(k);
+        if (m.matches()) {
+            if (ekran() == null) return bezEkranu();
+            return ekran().wpisz(oryg.substring(Math.min(m.start(1), oryg.length()))) ? "Wpisane"
+                    : "Najpierw dotknij pola, w którym mam pisać";
+        }
+        int ruch = k.matches("wstecz|cofnij|wróć do tyłu") ? AccessibilityService.GLOBAL_ACTION_BACK
+                : k.matches("(ekran główny|pokaż pulpit|pulpit|wyjdź z aplikacji|do domu)") ? AccessibilityService.GLOBAL_ACTION_HOME
+                : k.matches("(ostatnie|otwarte) aplikacje") ? AccessibilityService.GLOBAL_ACTION_RECENTS
+                : k.matches("(pokaż |rozwiń )?powiadomienia") ? AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+                : k.matches("(zablokuj|zgaś)( telefon| ekran)?") ? 8 : k.matches("(zrób )?(zrzut ekranu|screena?)") ? 9 : 0;
+        if (ruch != 0) {
+            if (ekran() == null) return bezEkranu();
+            return ekran().performGlobalAction(ruch) ? "" : "Ten telefon na to nie pozwala";
+        }
+        m = Pattern.compile("(?:przewiń|zjedź|scrolluj|skroluj).*(dół|dołu|górę|góry).*").matcher(k);
+        if (m.matches()) {
+            if (ekran() == null) return bezEkranu();
+            ekran().przewin(m.group(1).startsWith("d"));
+            return "";
+        }
+        return NIE_ZNAM;
+    }
+
+    private static String skroc(String s) { return s.length() > 60 ? s.substring(0, 60) : s; }
+
+    private String klik(EkranService.Element el) {
+        EkranService s = ekran();
+        return s != null && s.kliknij(el) ? "Kliknięte: " + skroc(el.nazwa) : "Nie udało się kliknąć";
+    }
+
+    private String zapiski(String k, String oryg) {
+        Matcher m;
+        if ((m = Pattern.compile("(?:zanotuj|zapisz)\\s+(.+)").matcher(k)).matches()) {
+            u.dopisz("notatki", oryg.substring(Math.min(m.start(1), oryg.length())), 200);
+            return "Zapisane";
+        }
+        if (k.contains("notatki")) {
+            List<String> l = u.lista("notatki");
+            if (l.isEmpty()) return "Nie masz żadnych notatek";
+            if (k.matches(".*(usuń|skasuj|wyczyść).*")) return potwierdz("Usunąć wszystkie notatki?", () -> {
+                u.zapisz("notatki", new ArrayList<>());
+                return "Usunięte";
+            });
+            return "Ostatnie notatki: " + String.join("; ", l.subList(Math.max(0, l.size() - 5), l.size()));
+        }
+        if ((m = Pattern.compile("dodaj (?:do listy(?: zakupów)?\\s+(.+)|(.+?) do listy(?: zakupów)?)").matcher(k)).matches()) {
+            u.dopisz("lista", m.group(1) != null ? m.group(1) : m.group(2), 100);
+            return "Dodane do listy";
+        }
+        if ((m = Pattern.compile("(?:odhacz|skreśl|usuń z listy)\\s+(.+)").matcher(k)).matches()) {
+            List<String> l = u.lista("lista");
+            String naj = null;
+            double o = .7;
+            for (String s : l) if (Tekst.podobienstwo(m.group(1), s) > o) o = Tekst.podobienstwo(m.group(1), naj = s);
+            if (naj == null) return "Nie mam tego na liście";
+            l.remove(naj);
+            u.zapisz("lista", l);
+            return "Skreślone: " + naj;
+        }
+        if (k.matches(".*(wyczyść|usuń|skasuj) (całą )?listę.*")) return potwierdz("Wyczyścić całą listę?", () -> {
+            u.zapisz("lista", new ArrayList<>());
+            return "Lista jest pusta";
+        });
+        if (k.matches(".*co (mam |jest )?na liście.*|(przeczytaj|pokaż) (moją )?listę.*"))
+            return u.lista("lista").isEmpty() ? "Lista jest pusta" : "Na liście: " + String.join(", ", u.lista("lista"));
+        if ((m = Pattern.compile("zapamiętaj(?: sobie)?,?(?: że)?\\s+(.+)").matcher(k)).matches()) {
+            u.dopisz("pamiec", oryg.substring(Math.min(m.start(1), oryg.length())), 40);
+            return "Zapamiętane";
+        }
+        if (k.matches(".*co (o mnie )?(pamiętasz|wiesz o mnie).*"))
+            return u.lista("pamiec").isEmpty() ? "Na razie nic" : "Pamiętam: " + String.join("; ", u.lista("pamiec"));
+        if (k.matches("zapomnij (wszystko|o wszystkim).*")) return potwierdz("Zapomnieć wszystko, co o Tobie wiem?", () -> {
+            u.zapisz("pamiec", new ArrayList<>());
+            return "Zapomniane";
+        });
+        return NIE_ZNAM;
+    }
+
+    private String telefon(String k) {
+        Matcher m;
+        LocalDateTime teraz = LocalDateTime.now();
+        if (k.split(" ").length <= 7 && k.matches(".*(któr\\S* (\\S+ ){0,2}godzin|(podaj|powiedz)( mi)? godzin).*"))
+            return "Jest " + teraz.format(DateTimeFormatter.ofPattern("HH:mm"));
+        if (k.matches(".*(jaki|który) (jest |mamy )?(dziś|dzisiaj|dzień).*"))
+            return "Dziś " + teraz.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Tekst.PL));
+        if (k.matches(".*(ile|jaki|stan|poziom).*bateri.*")) {
+            Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            int p = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / Math.max(1, b.getIntExtra(BatteryManager.EXTRA_SCALE, 100));
+            boolean lad = b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+            return "Bateria ma " + p + " procent" + (lad ? " i się ładuje" : "");
+        }
+        if (k.contains("latark")) {
+            boolean wl = !k.matches(".*(wyłącz|zgaś).*");
+            return latarka(wl) ? (wl ? "Świecę" : "Zgaszone") : "Nie mogę włączyć latarki";
+        }
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        if ((m = Pattern.compile("(?:ustaw |zrób )?głośność (?:na )?(.+)").matcher(k)).matches() && Tekst.liczba(m.group(1)) >= 0) {
+            int p = Math.min(100, Tekst.liczba(m.group(1)));
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * p / 100f), AudioManager.FLAG_SHOW_UI);
+            return "Głośność " + p + " procent";
+        }
+        if (k.matches("(zrób |trochę )?(głośniej|podgłośnij|ciszej|przycisz).*")) {
+            boolean wGore = k.contains("głośn");
+            for (int i = 0; i < Math.max(1, max / 8); i++)
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, wGore ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+            return wGore ? "Robię głośniej" : "Robię ciszej";
+        }
+        if (k.matches("wycisz.*")) {
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, AudioManager.FLAG_SHOW_UI);
+            return "";
+        }
+        int klawisz = k.matches("pauza|zatrzymaj( muzykę)?|(wznów|włącz|puść) muzykę") ? KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                : k.matches("następn\\S*( piosenka| utwór)?") ? KeyEvent.KEYCODE_MEDIA_NEXT
+                : k.matches("poprzedni\\S*( piosenka| utwór)?") ? KeyEvent.KEYCODE_MEDIA_PREVIOUS : 0;
+        if (klawisz != 0) {
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, klawisz));
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, klawisz));
+            return "";
+        }
+        if (k.contains("budzik")) {
+            m = Pattern.compile("(\\d{1,2})[:. ](\\d{2})").matcher(k);
+            if (m.find() && Integer.parseInt(m.group(1)) < 24 && Integer.parseInt(m.group(2)) < 60)
+                return start(new Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, Integer.parseInt(m.group(1)))
+                        .putExtra(AlarmClock.EXTRA_MINUTES, Integer.parseInt(m.group(2))).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+                        ? "Budzik ustawiony na " + m.group(1) + ":" + m.group(2) : "Nie widzę aplikacji zegara";
+            return NIE_ZNAM;                    // godzinę słownie zamieni na cyfry AI
+        }
+        if (k.matches(".*\\b(minutnik|timer|odlicz|przypomnij)\\b.*")) {
+            Tekst.Czas cz = Tekst.czas(k);
+            if (cz.sekundy <= 0) return NIE_ZNAM;
+            return start(new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, cz.sekundy)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, cz.reszta.isEmpty() ? "Ciastek" : cz.reszta).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+                    ? "Ustawione. Czas: " + Tekst.opiszCzas(cz.sekundy) : "Nie widzę aplikacji zegara";
+        }
+        if (k.matches("(sprawdź |jaka )?(jest |będzie )?(dziś |dzisiaj )?pogoda( jest)?( dziś| dzisiaj)?|jaka (jest )?(dziś |dzisiaj )?pogoda.*")) return pogoda();
+        if ((m = Pattern.compile("zadzwoń (?:do |na )?(?:numer )?([\\d ]{3,})").matcher(k)).matches())
+            return start(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + m.group(1).replace(" ", "")))) ? "Naciśnij zieloną słuchawkę" : "Nie mogę otworzyć telefonu";
+        if ((m = Pattern.compile("(?:wyszukaj|szukaj|znajdź)\\b\\s*(.*)").matcher(k)).matches()) {
+            String h = m.group(1);
+            Matcher yt = Pattern.compile("na (?:youtube|you tube|jutub\\S*)\\s*(.*)").matcher(h);
+            boolean naYt = yt.matches();
+            if (naYt) h = yt.group(1);
+            if (h.isEmpty()) return "Ale czego mam szukać?";
+            strona((naYt ? "https://www.youtube.com/results?search_query=" : "https://www.google.com/search?q=") + url(h));
+            return "Szukam: " + h;
+        }
+        if ((m = Pattern.compile("nawiguj (?:do )?(.+)|prowadź (?:do )?(.+)").matcher(k)).matches())
+            return strona("geo:0,0?q=" + url(m.group(1) != null ? m.group(1) : m.group(2))) ? "Otwieram mapę" : "Nie widzę aplikacji z mapą";
+        if (k.matches("(otwórz )?ustawienia( telefonu)?")) return start(new Intent(Settings.ACTION_SETTINGS)) ? "Otwieram ustawienia" : "Nie mogę";
+        if ((m = Pattern.compile("(?:otwórz|włącz|uruchom|odpal|pokaż)(?: mi)?(?: aplikację| grę)?\\s+(.+)").matcher(k)).matches()) {
+            String naj = null;
+            double o = .7;
+            for (String n : aplikacje().keySet()) {
+                double p = Tekst.podobienstwo(m.group(1), n);
+                if (p > o || (p == o && naj != null && n.length() < naj.length())) {
+                    o = p;
+                    naj = n;
+                }
+            }
+            if (naj == null) return NIE_ZNAM;
+            Intent i = c.getPackageManager().getLaunchIntentForPackage(aplikacje().get(naj));
+            return i != null && start(i) ? "Otwieram " + naj : "Nie mogę otworzyć " + naj;
+        }
+        return NIE_ZNAM;
+    }
+
+    private boolean latarka(boolean wl) {
+        try {
+            CameraManager cm = (CameraManager) c.getSystemService(Context.CAMERA_SERVICE);
+            for (String id : cm.getCameraIdList())
+                if (Boolean.TRUE.equals(cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE))) {
+                    cm.setTorchMode(id, wl);
+                    return true;
+                }
+        } catch (Exception e) {
+            Dziennik.pisz("Latarka: " + e);
+        }
+        return false;
+    }
+
+    private String pogoda() {
+        try {
+            JSONArray miejsca = pobierz("https://geocoding-api.open-meteo.com/v1/search?count=1&language=pl&name=" + url(u.miasto())).optJSONArray("results");
+            if (miejsca == null || miejsca.length() == 0) return "Nie znam miejscowości " + u.miasto();
+            JSONObject g = miejsca.getJSONObject(0);
+            JSONObject d = pobierz("https://api.open-meteo.com/v1/forecast?forecast_days=1&timezone=auto&current=temperature_2m"
+                    + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&latitude=" + g.getDouble("latitude")
+                    + "&longitude=" + g.getDouble("longitude"));
+            JSONObject dzien = d.getJSONObject("daily");
+            return u.miasto() + ": teraz " + Math.round(d.getJSONObject("current").getDouble("temperature_2m")) + " stopni, dziś od "
+                    + Math.round(dzien.getJSONArray("temperature_2m_min").getDouble(0)) + " do "
+                    + Math.round(dzien.getJSONArray("temperature_2m_max").getDouble(0)) + ". Szansa na opady: "
+                    + dzien.getJSONArray("precipitation_probability_max").optInt(0) + " procent";
+        } catch (Exception e) {
+            Dziennik.pisz("Pogoda: " + e);
+            return "Nie mogę teraz sprawdzić pogody";
+        }
+    }
+}

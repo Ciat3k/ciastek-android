@@ -1,0 +1,50 @@
+package pl.ciastek;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Ustawienia, notatki, lista i pamięć. Wszystko zostaje w prywatnych plikach aplikacji. */
+final class Ustawienia {
+    final SharedPreferences p;
+
+    Ustawienia(Context c) { p = c.getApplicationContext().getSharedPreferences("ciastek", Context.MODE_PRIVATE); }
+
+    String klucz() { return p.getString("klucz", ""); }
+    String charakter() { return p.getString("charakter", "normalny"); }
+    String miasto() { return p.getString("miasto", "Gniewczyna Łańcucka"); }
+    /** "imie" = czeka na imię, gdy ekran jest włączony. "dotyk" = słucha dopiero po dotknięciu. */
+    String tryb() { return p.getString("tryb", "imie"); }
+    int wielkosc() { return p.getInt("wielkosc", 110); }
+    int cisza() { return p.getInt("cisza", 13); }
+    int wysokosc() { return p.getInt("wysokosc", 125); }
+    int tempo() { return p.getInt("tempo", 108); }
+    boolean nagranie() { return p.getBoolean("nagranie", true); }
+    boolean zgaszony() { return p.getBoolean("zgaszony", false); }
+    boolean dymek() { return p.getBoolean("dymek", true); }
+
+    void ustaw(String nazwa, String v) { p.edit().putString(nazwa, v).apply(); }
+    void ustaw(String nazwa, int v) { p.edit().putInt(nazwa, v).apply(); }
+    void ustaw(String nazwa, boolean v) { p.edit().putBoolean(nazwa, v).apply(); }
+
+    List<String> lista(String nazwa) { return new ArrayList<>(Tekst.linie(p.getString("l_" + nazwa, ""))); }
+    void zapisz(String nazwa, List<String> l) { p.edit().putString("l_" + nazwa, String.join("\n", l)).apply(); }
+
+    void dopisz(String nazwa, String co, int najwyzej) {
+        List<String> l = lista(nazwa);
+        l.add(co.replace('\n', ' '));
+        while (l.size() > najwyzej) l.remove(0);
+        zapisz(nazwa, l);
+    }
+
+    static String opisCharakteru(String c) {
+        switch (c) {
+            case "sarkastyczny": return "Jesteś sarkastyczny i lekko przemądrzały, żartujesz z sytuacji, ale zawsze pomagasz i nie obrażasz.";
+            case "miły": return "Jesteś bardzo ciepły i serdeczny, ale mówisz prawdę, gdy coś jest złym pomysłem.";
+            case "szalony": return "Jesteś zwariowany i pełen energii, rzucasz dziwne ciastkowe porównania, ale odpowiedź ma być zrozumiała.";
+            default: return "Jesteś wesoły i pomocny.";
+        }
+    }
+}
