@@ -464,7 +464,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 .append(".\nPola odpowiedzi: slysze = co naprawdę powiedział użytkownik (popraw tekst na podstawie nagrania, jeśli jest). "
                 + "komenda = jedna komenda z listy, gdy prosi o działanie, inaczej pusta. szukaj = hasło do Wikipedii, tylko gdy nie znasz "
                 + "faktu, inaczej puste. mina = wesoly, smutny, zdziwiony, zly albo pusta. mow = wypowiedź; przy komendzie zostaw pustą.\n"
-                + "Komendy: otwórz [nazwa z listy aplikacji]; wyszukaj [hasło]; wyszukaj na youtube [hasło]; budzik GG:MM; minutnik [czas]; "
+                + "Komendy: otwórz [nazwa z listy aplikacji]; otwórz stronę [prawdziwy adres, np. github.com]; wyszukaj [hasło]; wyszukaj na youtube [hasło]; budzik GG:MM; minutnik [czas]; "
                 + "głośność [0-100]; głośniej; ciszej; pauza; następna; włącz latarkę; wyłącz latarkę; pogoda; zanotuj [tekst]; "
                 + "dodaj do listy [rzecz]; co na liście; zapamiętaj [fakt]; nawiguj do [miejsce]; zadzwoń [numer]; kliknij [napis]; "
                 + "wpisz [tekst]; wstecz; pulpit; przewiń w dół; przewiń w górę; zatańcz; podskocz; salto; pomachaj; pokaż się; schowaj się. "

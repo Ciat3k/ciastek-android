@@ -134,7 +134,18 @@ final class Akcje {
 
     private EkranService ekran() { return EkranService.ja; }
 
+    /** Wersja lekka nie ma w sobie patrzenia i klikania. */
+    static boolean maEkran(Context c) {
+        try {
+            c.getPackageManager().getServiceInfo(new android.content.ComponentName(c, EkranService.class), 0);
+            return true;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
     private String bezEkranu() {
+        if (!maEkran(c)) return "W tej wersji nie widzę ekranu. Do tego potrzebna jest wersja z patrzeniem";
         start(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
         return "Do tego muszę widzieć ekran. Włącz mnie w ułatwieniach dostępu, właśnie je otwieram";
     }
@@ -377,7 +388,14 @@ final class Akcje {
         if ((m = Pattern.compile("nawiguj (?:do )?(.+)|prowadź (?:do )?(.+)").matcher(k)).matches())
             return strona("geo:0,0?q=" + url(m.group(1) != null ? m.group(1) : m.group(2))) ? "Otwieram mapę" : "Nie widzę aplikacji z mapą";
         if (k.matches("(otwórz )?ustawienia( telefonu)?")) return start(new Intent(Settings.ACTION_SETTINGS)) ? "Otwieram ustawienia" : "Nie mogę";
-        if ((m = Pattern.compile("(?:otwórz|włącz|uruchom|odpal|pokaż)(?: mi)?(?: aplikację| grę)?\\s+(.+)").matcher(k)).matches()) {
+        if ((m = Pattern.compile("(?:otwórz|włącz|uruchom|odpal|pokaż|wejdź|odwiedź)(?: mi)?(?: na)?(?: aplikację| grę)?\\s+(.+)").matcher(k)).matches()) {
+            Matcher strona = Strony.WPROST.matcher(m.group(1));
+            if (strona.matches()) {
+                String adres = Strony.adres(strona.group(1));
+                if (adres != null) return strona("https://" + adres) ? "Otwieram " + adres.replaceFirst("/.*", "") : "Nie widzę przeglądarki";
+                strona("https://www.google.com/search?q=" + url(strona.group(1)));
+                return "Nie znam adresu tej strony, więc szukam w Google: " + strona.group(1);
+            }
             String naj = null;
             double o = .7;
             for (String n : aplikacje().keySet()) {
@@ -387,7 +405,10 @@ final class Akcje {
                     naj = n;
                 }
             }
-            if (naj == null) return NIE_ZNAM;
+            if (naj == null) {                  // nie ma takiej aplikacji, ale może to strona
+                String adres = Strony.adres(m.group(1));
+                return adres != null && strona("https://" + adres) ? "Otwieram " + adres.replaceFirst("/.*", "") : NIE_ZNAM;
+            }
             Intent i = c.getPackageManager().getLaunchIntentForPackage(aplikacje().get(naj));
             return i != null && start(i) ? "Otwieram " + naj : "Nie mogę otworzyć " + naj;
         }

@@ -71,6 +71,14 @@ public final class MainActivity extends Activity {
         zew.addView(srodek, new LinearLayout.LayoutParams(szer, ViewGroup.LayoutParams.WRAP_CONTENT));
         s.addView(zew);
         setContentView(s);
+        s.setClipToPadding(false);
+        s.setOnApplyWindowInsetsListener((v, i) -> {                 // Android 15 rysuje też pod paskami i klawiaturą
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets p = i.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.ime());
+                v.setPadding(p.left, p.top, p.right, p.bottom);
+            }
+            return i;
+        });
 
         ciastko = new CiastekView(this, new CiastekView.Dotyk() {
             @Override public void klik() { ciastko.polecenie("salto"); }
@@ -97,7 +105,7 @@ public final class MainActivity extends Activity {
         zgoda(k, "Praca w tle", "Żeby telefon go nie zamykał.",
                 () -> ((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName()),
                 () -> otworz(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
-        zgoda(k, "Patrzenie i klikanie (nieobowiązkowe)", "Po włączeniu Ciastek może czytać ekran i klikać, gdy go poprosisz. Ekran wysyła do "
+        if (Akcje.maEkran(this)) zgoda(k, "Patrzenie i klikanie (nieobowiązkowe)", "Po włączeniu Ciastek może czytać ekran i klikać, gdy go poprosisz. Ekran wysyła do "
                 + "Gemini tylko na prośbę albo gdy ma założone okulary. Gdy telefon blokuje włączenie: Informacje o aplikacji, trzy kropki, "
                 + "„Zezwól na ustawienia z ograniczeniami”.", () -> EkranService.ja != null,
                 () -> otworz(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
