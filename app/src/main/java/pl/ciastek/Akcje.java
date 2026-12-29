@@ -100,12 +100,31 @@ final class Akcje {
 
     private boolean start(Intent i) {
         try {
-            c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            // Usłudze ułatwień dostępu system zawsze pozwala otwierać aplikacje, więc jest pewniejsza
+            Context skad = EkranService.ja != null ? EkranService.ja : c;
+            skad.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            Dziennik.pisz("Otwieram: " + (i.getPackage() != null ? i.getPackage() : i.getAction()));
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             Dziennik.pisz("Nie otworzyło się: " + e);
             return false;
         }
+    }
+
+    /** Telefon potrafi po cichu zablokować otwieranie z tła. Da się to sprawdzić tylko z włączonym patrzeniem na ekran. */
+    private boolean otwarteNaprawde(String pakiet) {
+        if (EkranService.ja == null) return true;
+        String widac = "";
+        for (int n = 0; n < 12; n++) {
+            SystemClock.sleep(250);
+            EkranService e = EkranService.ja;
+            android.view.accessibility.AccessibilityNodeInfo w = e == null ? null : e.getRootInActiveWindow();
+            if (w == null || w.getPackageName() == null) continue;
+            widac = w.getPackageName().toString();
+            if (widac.equals(pakiet)) return true;
+        }
+        Dziennik.pisz("Miało się otworzyć " + pakiet + ", a na ekranie jest: " + (widac.isEmpty() ? "nie wiadomo co" : widac));
+        return widac.isEmpty() || !widac.contains("launcher");      // blokada zostawia ekran główny
     }
 
     private boolean strona(String adres) { return start(new Intent(Intent.ACTION_VIEW, Uri.parse(adres))); }
@@ -180,8 +199,7 @@ final class Akcje {
             ciastek.wylacz();
             return "Do usłyszenia";
         }
-        if (k.matches("koniec rozmowy|nie słuchaj|śpij|cisza") || (k.split(" ").length <= 9
-                && k.matches(".*\\b(idź|idz|możesz iść|możesz dalej) spać\\b.*"))) {
+        if (k.matches("koniec rozmowy|nie słuchaj|przestań słuchać|cisza") || Tekst.spanie(k)) {
             ciastek.spij();
             return "";
         }
@@ -388,8 +406,9 @@ final class Akcje {
         if ((m = Pattern.compile("nawiguj (?:do )?(.+)|prowadź (?:do )?(.+)").matcher(k)).matches())
             return strona("geo:0,0?q=" + url(m.group(1) != null ? m.group(1) : m.group(2))) ? "Otwieram mapę" : "Nie widzę aplikacji z mapą";
         if (k.matches("(otwórz )?ustawienia( telefonu)?")) return start(new Intent(Settings.ACTION_SETTINGS)) ? "Otwieram ustawienia" : "Nie mogę";
-        if ((m = Pattern.compile("(?:otwórz|włącz|uruchom|odpal|pokaż|wejdź|odwiedź)(?: mi)?(?: na)?(?: aplikację| grę)?\\s+(.+)").matcher(k)).matches()) {
-            Matcher strona = Strony.WPROST.matcher(m.group(1));
+        String co = Tekst.coOtworzyc(k);
+        if (co != null) {
+            Matcher strona = Strony.WPROST.matcher(co);
             if (strona.matches()) {
                 String adres = Strony.adres(strona.group(1));
                 if (adres != null) return strona("https://" + adres) ? "Otwieram " + adres.replaceFirst("/.*", "") : "Nie widzę przeglądarki";
@@ -399,18 +418,20 @@ final class Akcje {
             String naj = null;
             double o = .7;
             for (String n : aplikacje().keySet()) {
-                double p = Tekst.podobienstwo(m.group(1), n);
+                double p = Tekst.podobienstwo(co, n);
                 if (p > o || (p == o && naj != null && n.length() < naj.length())) {
                     o = p;
                     naj = n;
                 }
             }
             if (naj == null) {                  // nie ma takiej aplikacji, ale może to strona
-                String adres = Strony.adres(m.group(1));
+                String adres = Strony.adres(co);
                 return adres != null && strona("https://" + adres) ? "Otwieram " + adres.replaceFirst("/.*", "") : NIE_ZNAM;
             }
             Intent i = c.getPackageManager().getLaunchIntentForPackage(aplikacje().get(naj));
-            return i != null && start(i) ? "Otwieram " + naj : "Nie mogę otworzyć " + naj;
+            if (i == null || !start(i)) return "Nie mogę otworzyć " + naj;
+            return otwarteNaprawde(aplikacje().get(naj)) ? "Otwieram " + naj
+                    : "Telefon nie pozwolił mi otworzyć: " + naj + ". Sprawdź zgody w informacjach o aplikacji Ciastek";
         }
         return NIE_ZNAM;
     }

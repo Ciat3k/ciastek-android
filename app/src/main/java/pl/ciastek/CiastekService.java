@@ -353,7 +353,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             if (rozmowaDo > 0) {
                 rozmowaDo = teraz() + ROZMOWA;
                 widok.polecenie("sluchaj");
-            }
+            } else if (spi) widok.polecenie("spij");
             h.postDelayed(ukryjDymek, 2500);
         }
     }
@@ -467,7 +467,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 + "Komendy: otwórz [nazwa z listy aplikacji]; otwórz stronę [prawdziwy adres, np. github.com]; wyszukaj [hasło]; wyszukaj na youtube [hasło]; budzik GG:MM; minutnik [czas]; "
                 + "głośność [0-100]; głośniej; ciszej; pauza; następna; włącz latarkę; wyłącz latarkę; pogoda; zanotuj [tekst]; "
                 + "dodaj do listy [rzecz]; co na liście; zapamiętaj [fakt]; nawiguj do [miejsce]; zadzwoń [numer]; kliknij [napis]; "
-                + "wpisz [tekst]; wstecz; pulpit; przewiń w dół; przewiń w górę; zatańcz; podskocz; salto; pomachaj; pokaż się; schowaj się. "
+                + "wpisz [tekst]; wstecz; pulpit; przewiń w dół; przewiń w górę; zatańcz; podskocz; salto; pomachaj; pokaż się; schowaj się; idź spać (gdy każe Ci spać albo kończy rozmowę); wyłącz się (tylko całkowite wyłączenie Ciebie). "
                 + "Innych rzeczy nie umiesz, wtedy powiedz to w polu mow. Aktualności, ceny i wyniki sprawdzaj komendą wyszukaj.\nAplikacje: ");
         int ile = 0;
         for (String a : akcje.aplikacje().keySet()) if (ile++ < 120) b.append(a).append(", ");
@@ -556,7 +556,10 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     @Override public void spij() {
         rozmowaDo = 0;
         spi = true;
+        oczy = false;
+        widok.polecenie("zdejmij");
         widok.polecenie("spij");
+        dymek("Śpię. Zawołaj „Ciastek”", 2500);
     }
 
     @Override public void wylacz() {

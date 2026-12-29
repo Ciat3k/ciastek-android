@@ -130,6 +130,39 @@ final class Tekst {
         return wynik;
     }
 
+    private static final Pattern OTWORZ = Pattern.compile("(?:(?:czy|możesz|mógłbyś|proszę|weź|chcę|żebyś|mi|teraz) )*"
+            + "(?:otw[óo]rz\\S*|otwieraj|otwarł|włącz\\S*|uruch[oa]m\\S*|odpal\\S*|pokaż|wejdź|wejść|odwiedź|puść|zapuść|przejdź)"
+            + "(?: mi| nam| teraz| proszę)*(?: na| w| do)?(?: aplikacj\\S+| apk\\S+| gr[ęe])?\\s+(.+?)(?: proszę| teraz| na telefonie)*");
+    private static final Map<String, String> SKROTY = new HashMap<>();
+    static {
+        String[] s = {"tt", "tiktok", "te te", "tiktok", "tete", "tiktok", "ti ti", "tiktok", "tiktaka", "tiktok", "tik taka", "tiktok",
+                "yt", "youtube", "jt", "youtube", "igrek te", "youtube", "ig", "instagram", "insta", "instagram", "instagrama", "instagram",
+                "fb", "facebook", "ef be", "facebook", "fejs", "facebook", "fejsa", "facebook", "fejsbuk", "facebook", "fejsbuka", "facebook",
+                "snap", "snapchat", "snapa", "snapchat", "snapy", "snapchat", "mess", "messenger", "messa", "messenger", "dc", "discord",
+                "łotsap", "whatsapp", "łotsapa", "whatsapp", "łac ap", "whatsapp", "whatsappa", "whatsapp"};
+        for (int i = 0; i < s.length; i += 2) SKROTY.put(s[i], s[i + 1]);
+    }
+
+    /** "odpal mi tt" -> "tiktok". null, gdy to nie prośba o otwarcie czegoś. */
+    static String coOtworzyc(String k) {
+        Matcher m = OTWORZ.matcher(k);
+        if (!m.matches()) return null;
+        String co = m.group(1).trim();
+        return SKROTY.getOrDefault(co, co);
+    }
+
+    /** Czy każe Ciastkowi iść spać. "Nie mogę spać" i "o której mam iść spać" to zwykła rozmowa. */
+    static boolean spanie(String k) {
+        List<String> s = Arrays.asList(male(k).replaceAll("[,.!?]", " ").trim().split("\\s+"));
+        if (s.size() > 9) return false;
+        for (String x : s) if (Arrays.asList("mogę", "chce", "chcę", "idę", "kładę", "miałem", "miałam", "powinienem", "powinnam", "której",
+                "kiedy", "kto", "dlaczego", "czemu", "jak", "ile", "muszę", "lubię", "poszedł", "poszła", "nie", "mam").contains(x)) return false;
+        for (String x : s) if (Arrays.asList("śpij", "zaśnij", "uśnij", "dobranoc", "zdrzemnij", "prześpij", "usypiaj", "zasypiaj").contains(x)) return true;
+        int i = s.indexOf("spać");
+        return i >= 0 && (s.size() <= 3 || s.contains("idź") || s.contains("idz") || s.contains("iść") || s.contains("możesz")
+                || s.contains("wracaj") || s.contains("pora") || s.contains("czas") || s.contains("leć"));
+    }
+
     /** To, co padło po imieniu, albo null, gdy imienia nie było. */
     static String poImieniu(String tekst, boolean wRozmowie) {
         String[] slowa = male(tekst).replace(",", " ").trim().split("\\s+");
