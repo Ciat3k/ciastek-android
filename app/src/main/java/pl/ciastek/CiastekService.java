@@ -64,7 +64,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     private volatile Akcje.Odpowiedz pytanie;
     private volatile long pytanieDo;
     private int dolY, skok;
-    private boolean duzy, postawiony;
+    private boolean duzy, postawiony, polaczenie;
     private PowerManager.WakeLock czuwanie;
 
     private final BroadcastReceiver ekran = new BroadcastReceiver() {
@@ -82,7 +82,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 widok.polecenie("spij");
             }
             mikrofon();
-            if (u.spacer() && teraz() > nastepnySpacer) {
+            if (u.spacer() && !polaczenie && teraz() > nastepnySpacer) {
                 nastepnySpacer = teraz() + 200_000 + (long) (Math.random() * 220_000);
                 if (!spi && !zajety() && teraz() > rozmowaDo && ekranWlaczony) zacznijSpacer();
             }
@@ -403,6 +403,21 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     /** Mikrofon działa tylko przy włączonym ekranie, a w trybie "dotyk" tylko podczas rozmowy. */
     private void mikrofon() {
         if (!postawiony || !dziala) return;
+        boolean telefon = ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).getMode() != android.media.AudioManager.MODE_NORMAL;
+        if (telefon != polaczenie) {
+            polaczenie = telefon;
+            Dziennik.pisz(telefon ? "Rozmowa telefoniczna, wyłączam mikrofon" : "Koniec rozmowy telefonicznej, słucham dalej");
+            if (telefon) {                                           // także WhatsApp, Messenger czy Discord
+                stop("rozmowa telefoniczna");
+                rozmowaDo = 0;
+                koniecSpaceru(true);
+            }
+        }
+        if (telefon) {
+            sluch.sluchaj(false);
+            if (czuwanie.isHeld()) czuwanie.release();
+            return;
+        }
         boolean rozmowa = teraz() < rozmowaDo || zajety();
         boolean poCiemku = u.zgaszony() && u.tryb().equals("imie");
         sluch.sluchaj((ekranWlaczony || poCiemku) && (u.tryb().equals("imie") || rozmowa || !Sluch.pobrany(this)));
