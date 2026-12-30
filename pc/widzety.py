@@ -277,7 +277,7 @@ class Panel:
         if "muzyka" in czesci:
             self.muzyka = self.muzyka or Muzyka()
         d = zbierz(self.muzyka.stan if self.muzyka else ("", "", True))
-        skala = self.dpi * max(70, min(150, float(u.get("WIDZET_ROZMIAR", 100)))) / 100
+        skala = self.dpi * max(70, min(150, float(u.get("WIDZET_ROZMIAR", 115)))) / 100
         klucz = json.dumps([czesci, skala, {k: v for k, v in d.items() if k != "teraz"}, f"{d['teraz']:%d %H:%M}"], default=str)
         if klucz != self.klucz and not self.przesuwa:
             self.klucz = klucz

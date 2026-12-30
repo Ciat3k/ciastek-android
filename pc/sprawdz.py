@@ -55,27 +55,76 @@ blad = p.stderr.read().decode("utf-8", "replace")
 print("widzety", "dzialaja" if zyje else "PADLY", blad[-800:])
 assert zyje and "Traceback" not in blad
 import motyw  # noqa: E402
+import shutil  # noqa: E402
 import winreg  # noqa: E402
 def stan():
     return [motyw.obecna_tapeta()] + [motyw.czytaj(k, n) for k, n, _, _ in motyw.nowe_wartosci()]
 def pasek():
     o = ImageGrab.grab().convert("RGB")
     return o.getpixel((o.width // 2, o.height - 8)), o.getpixel((o.width // 2, o.height // 3))
+def stan():
+    return [motyw.obecna_tapeta()] + [motyw.czytaj(k, n) for g in (motyw.nowe_wartosci(), motyw.ikony(), motyw.kursory()) for k, n, _, _ in g]
+KOLOR = r"""
+Add-Type -ReferencedAssemblies System.Drawing @"
+using System; using System.Drawing; using System.Runtime.InteropServices;
+public static class Ik {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct I { public IntPtr h; public int i; public uint a; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=260)] public string d; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=80)] public string t; }
+  [DllImport("shell32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SHGetFileInfo(string p, uint a, ref I i, uint c, uint f);
+  [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface F { [PreserveSig] int GetImage(Size s, int f, out IntPtr h); }
+  [DllImport("shell32.dll", CharSet=CharSet.Unicode, PreserveSig=false)] public static extern void SHCreateItemFromParsingName(string p, IntPtr b, [In] ref Guid g, [MarshalAs(UnmanagedType.Interface)] out F o);
+  static string S(Bitmap b) { long r=0,g=0,l=0,n=0; for(int x=0;x<b.Width;x++) for(int y=0;y<b.Height;y++){ var c=b.GetPixel(x,y); if(c.A<200||c.R+c.G+c.B<40) continue; r+=c.R; g+=c.G; l+=c.B; n++; } if(n==0) return "pusto"; return (r/n)+","+(g/n)+","+(l/n); }
+  public static string Ma(string p) { var i=new I(); SHGetFileInfo(p,0,ref i,(uint)Marshal.SizeOf(i),0x100); return S(Icon.FromHandle(i.h).ToBitmap()); }
+  public static string Du(string p, int s) { var g=new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"); F o; SHCreateItemFromParsingName(p,IntPtr.Zero,ref g,out o); IntPtr h; int k=o.GetImage(new Size(s,s),0,out h); if(k!=0) return "blad "+k; return S(Image.FromHbitmap(h)); }
+}
+"@
+foreach ($p in $args) { Write-Output ("" + $p + " | " + [Ik]::Ma($p) + " | " + [Ik]::Du($p,48) + " | " + [Ik]::Du($p,96)) }
+"""
+def kolory(*co):
+    p = Path(tempfile.gettempdir()) / "kolor.ps1"
+    p.write_text(KOLOR, encoding="utf-8-sig")
+    w = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(p), *co], capture_output=True, timeout=120)
+    print(w.stdout.decode("utf-8", "replace").strip(), w.stderr.decode("utf-8", "replace")[-700:])
+    return w.stdout.decode("utf-8", "replace")
+import tempfile  # noqa: E402
+from pathlib import Path  # noqa: E402
+PROBNY, ZPLIKIEM = Path.home() / "Desktop/Probny", Path.home() / "Desktop/Z plikiem"
+for x in (PROBNY, ZPLIKIEM):
+    x.mkdir(parents=True, exist_ok=True)
+(ZPLIKIEM / "a.txt").write_text("a")
+def ikony():
+    return kolory(str(PROBNY), str(ZPLIKIEM), "shell:RecycleBinFolder" if False else "::{645FF040-5081-101B-9F08-00AA002F954E}", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}")
+def fioletowe(t):
+    wynik = []
+    for linia in t.strip().splitlines():
+        for k in linia.split(" | ")[1:]:
+            r, g, b = (int(x) for x in k.split(",")) if k.count(",") == 2 else (0, 0, 0)
+            wynik.append(b > g + 25 and b >= r)
+    return wynik
 stare = stan()
 print("motyw przed:", stare[0], pasek())
+assert not any(fioletowe(ikony())[:6])
 for co in ("sylwester", "zwykly"):          # drugi raz nie moze zapamietac motywu jako starego wygladu
     w = subprocess.run([sys.executable, str(FOLDER / "motyw.py"), co], capture_output=True, timeout=180)
     assert not w.returncode, w.stderr.decode("utf-8", "replace")[-1500:]
 time.sleep(4)
-print("motyw wlaczony:", motyw.obecna_tapeta(), pasek(), [n for (k, n, t, v) in motyw.nowe_wartosci() if motyw.czytaj(k, n) != [t, v.hex() if isinstance(v, bytes) else v]])
+print("motyw wlaczony:", motyw.obecna_tapeta(), pasek())
 assert "zwykly_" in motyw.obecna_tapeta()
+f = fioletowe(ikony())
+print("fioletowe:", f)
+w = subprocess.run([sys.executable, str(FOLDER / "motyw.py"), "zwykly", "bez_ikon", "bez_kursora"], capture_output=True, timeout=180)
+time.sleep(2)
+print("bez ikon:", [(a, b) for a, b in list(zip(stare, stan()))[-10:] if a != b])
+bez = fioletowe(ikony())
 w = subprocess.run([sys.executable, str(FOLDER / "motyw.py"), "wylacz"], capture_output=True, timeout=180)
 assert not w.returncode, w.stderr.decode("utf-8", "replace")[-1500:]
 time.sleep(3)
 roznice = [(a, b) for a, b in zip(stare, stan()) if a != b]
 print("motyw przywrocony, roznice:", roznice, pasek())
 assert not roznice
-import shutil  # noqa: E402
+assert all(f), "ikony sie nie zmienily"
+assert not any(bez[:6]), "ikony nie wrocily"
+for x in (PROBNY, ZPLIKIEM):
+    shutil.rmtree(x)
 shutil.rmtree(FOLDER / "motyw")
 import laczenie  # noqa: E402
 import socket  # noqa: E402
