@@ -918,6 +918,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                         .putLong("pc_kiedy", System.currentTimeMillis()).apply();
                 org.json.JSONArray z = o.optJSONArray("zdarzenia");
                 for (int i = 0; z != null && i < z.length(); i++) zdarzenieZKomputera(z.getJSONObject(i));
+                Nauka.zalegle(u, p);
                 if (teraz() > pcSynchro) {
                     synchronizuj(p);
                     pcSynchro = teraz() + 600_000;
@@ -1152,7 +1153,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 + "faktu, inaczej puste. mina = wesoly, smutny, zdziwiony, zly albo pusta. mow = wypowiedź; przy komendzie zostaw pustą.\n"
                 + "Komendy: otwórz [nazwa z listy aplikacji]; otwórz stronę [prawdziwy adres, np. github.com]; wyszukaj [hasło]; wyszukaj na youtube [hasło]; budzik GG:MM; minutnik [czas]; przypomnij RRRR-MM-DD GG:MM [o czym] (data i godzina zawsze cyframi); "
                 + "przypomnij w miejscu [sklep, nazwa sieci, apteka, dom albo inne miejsce, w mianowniku]: [o czym]; jakie mam przypomnienia; usuń przypomnienie [o czym]; "
-                + "wyłącz nagrywanie [za ile]; pokaż klawiaturę (gdy użytkownik chce sam wpisać coś do Ciebie, zamiast mówić); włącz tryb nocny; wyłącz tryb nocny; tryb słuchania (gdy prosi, żebyś nic nie mówił, tylko go słuchał, albo chce się wygadać); streść skopiowany tekst; przetłumacz skopiowany tekst; odpisz na skopiowaną wiadomość; "
+                + "wyłącz nagrywanie [za ile]; pokaż klawiaturę (gdy użytkownik chce sam wpisać coś do Ciebie, zamiast mówić); włącz tryb nocny; wyłącz tryb nocny; tryb słuchania (gdy prosi, żebyś nic nie mówił, tylko go słuchał, albo chce się wygadać); ucz się z tego (gdy chce, żebyś nauczył się z filmu albo poradnika na YouTube); streść skopiowany tekst; przetłumacz skopiowany tekst; odpisz na skopiowaną wiadomość; "
                 + "głośność [0-100]; głośniej; ciszej (te trzy to multimedia); mów głośniej; mów ciszej; mów na [10-250] procent (tylko Twój głos); pauza; następna; włącz latarkę; wyłącz latarkę; pogoda; zanotuj [tekst]; "
                 + "dodaj do listy [rzecz]; co na liście; zapamiętaj [fakt]; zapamiętaj to miejsce jako [nazwa] (zapisuje, gdzie teraz jest, np. dom); nawiguj do [miejsce]; zadzwoń do [imię w mianowniku albo numer]; kliknij [napis]; "
                 + "wpisz [tekst]; wstecz; pulpit; przewiń w dół; przewiń w górę; zrób zdjęcie (aparatem); zesraj się (żart, gdy mówi zesraj się albo nie zesraj się); zrób selfie; przeczytaj to (czyta na głos cały tekst z ekranu); przeczytaj najważniejsze (skrót tekstu z ekranu); rozwiąż problem [pełna treść] (gdy prosi, żeby dobrze pomyśleć, albo zadanie jest wieloetapowe: matematyka, logika, planowanie, błąd w kodzie); narysuj [opis] (tworzy obrazek); zrób to samo, ale [zmiana] (poprawia ostatni obrazek); "

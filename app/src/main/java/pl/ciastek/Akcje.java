@@ -110,6 +110,12 @@ final class Akcje {
         return aplikacje;
     }
 
+    /** Okienko sprawdza, czy w schowku jest link do filmu, bo samemu Ciastkowi Android nie da go przeczytać. */
+    String nauka() {
+        TekstActivity.zlecone = true;
+        return start(new Intent(c, TekstActivity.class).putExtra("schowek", true).putExtra("nauka", true)) ? "" : "Nie mogę otworzyć okienka";
+    }
+
     private boolean start(Intent i) {
         try {
             // Usłudze ułatwień dostępu system zawsze pozwala otwierać aplikacje, więc jest pewniejsza

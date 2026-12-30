@@ -205,6 +205,23 @@ for wersja in ("swieta", "zwykly", "halloween", "sylwester", "urodziny"):
     time.sleep(1)
 u.PostMessageW(ctypes.c_void_p(h), 0x10, 0, 0)
 shutil.rmtree(FOLDER / "motyw")
+import nauka  # noqa: E402
+import uiautomation as auto  # noqa: E402
+film = "aqz-KE-bpKQ"                        # Big Buck Bunny, wolna licencja
+print("o filmie:", nauka.o_filmie(film))
+subprocess.Popen(["cmd", "/c", "start", "msedge", "--no-first-run", "--new-window", nauka.adres(film)])
+for _ in range(12):
+    time.sleep(3)
+    okna = [o for o in auto.GetRootControl().GetChildren() if jarvis.OKNA_PRZEGLADAREK.search(o.Name or "")]
+    adresy = [nauka.pasek_adresu(auto, o) for o in okna]
+    if any(map(nauka.numer_filmu, adresy)):
+        break
+start = time.time()
+numer = nauka.z_przegladarki(auto, okna[0].NativeWindowHandle if okna else 0, jarvis.OKNA_PRZEGLADAREK)
+print("przegladarka:", [o.Name for o in okna], adresy, "->", numer, f"{time.time() - start:.1f} s")
+ImageGrab.grab().save(zdjecia / "film.png")
+subprocess.run(["taskkill", "/f", "/im", "msedge.exe"], capture_output=True)
+assert numer == film
 import laczenie  # noqa: E402
 import socket  # noqa: E402
 import struct  # noqa: E402

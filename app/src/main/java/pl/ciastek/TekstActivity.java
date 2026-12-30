@@ -28,7 +28,8 @@ public final class TekstActivity extends Activity {
     private String tekst = "", wynik = "";
     private boolean zeSchowka, mozeWstawic;
     private int samo = -1;
-    private TextView tresc, odp;
+    private boolean nauka;
+    private TextView tresc, odp, ucz;
     private EditText uwagi;
     private volatile boolean pracuje;
     private Gemini gemini;
@@ -45,6 +46,7 @@ public final class TekstActivity extends Activity {
         zlecone = false;
         zeSchowka = moje && i.getBooleanExtra("schowek", false);
         mozeWstawic = Intent.ACTION_PROCESS_TEXT.equals(i.getAction()) && !i.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false);
+        nauka = moje && i.getBooleanExtra("nauka", false);
         samo = moje ? i.getIntExtra("rodzaj", -1) : -1;
 
         ScrollView s = new ScrollView(this);
@@ -59,6 +61,11 @@ public final class TekstActivity extends Activity {
         tresc = napis(l, "", 14);
         tresc.setMaxLines(4);
         tresc.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout gora = new LinearLayout(this);
+        l.addView(gora, new LinearLayout.LayoutParams(-1, -2));
+        guzik(gora, "Ucz się z tego filmu", this::uczSie);
+        ucz = (TextView) gora.getChildAt(0);
+        ucz.setVisibility(android.view.View.GONE);
         uwagi = new EditText(this);
         uwagi.setHint("Dopisek, np. po niemiecku albo odpisz, że nie mogę");
         uwagi.setTextSize(15);
@@ -128,9 +135,34 @@ public final class TekstActivity extends Activity {
     private void ustaw(CharSequence t) {
         tekst = t == null ? "" : t.toString().trim();
         tresc.setText(tekst.isEmpty() ? "Nie ma tu żadnego tekstu. Skopiuj go i spróbuj jeszcze raz." : tekst);
+        if (nauka) {
+            nauka = false;
+            if (Nauka.film(tekst).isEmpty()) {
+                tresc.setMaxLines(9);
+                tresc.setText("Nie mam linku do filmu. Pod filmem w YouTube kliknij Udostępnij i wybierz Ciastka albo skopiuj link i powiedz jeszcze raz: ucz się z tego.");
+                tekst = "";
+            } else uczSie();
+        }
+        if (!Nauka.film(tekst).isEmpty()) ucz.setVisibility(android.view.View.VISIBLE);
         String dopisek = getIntent().getStringExtra("dopisek");
         if (dopisek != null) uwagi.setText(dopisek);
         if (samo >= 0 && !tekst.isEmpty()) zrob(samo);
+    }
+
+    /** Link idzie do komputera, a on robi notatki i daje znać powiadomieniem. */
+    private void uczSie() {
+        String numer = Nauka.film(tekst);
+        if (pracuje || numer.isEmpty()) return;
+        pracuje = true;
+        wynik = "";
+        odp.setText("Wysyłam na komputer...");
+        new Thread(() -> {
+            String o = Nauka.wyslij(new Ustawienia(this), numer);
+            runOnUiThread(() -> {
+                pracuje = false;
+                odp.setText(o);
+            });
+        }, "nauka").start();
     }
 
     private void zrob(int ktory) {

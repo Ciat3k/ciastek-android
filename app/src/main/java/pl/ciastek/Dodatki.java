@@ -159,6 +159,8 @@ final class Dodatki {
         if (k.matches("(zagrajmy|zagramy|pograjmy)( w coś)?|chcę zagrać z tobą|w co możemy zagrać")) return "Znam trzy gry. Powiedz: kamień papier nożyce, zgadnij liczbę albo quiz";
 
         if (Tekst.sluchanie(k, false).equals("wlacz")) return s.sluchajCicho();
+        if (Nauka.chce(k)) return u.p.getString("pc_kod", "").isEmpty() ? "Notatki robię na komputerze, bo tam piszę kod. " + brakPc() : akcje.nauka();
+        if (Nauka.pytaOPoradniki(k)) return pc(k);
         String poprawka = poprawkaFilmu(k, oryg);
         if (poprawka != null) return poprawka;
         if (k.matches("(co|z czego|z jakiego filmu) (to )?(jest )?(za )?(to )?(film|serial|bajka|anime|edit)( jest)?( na ekranie)?|(co to za|jaki to|z czego (jest )?ten|z jakiego (filmu|serialu) jest ten) "
