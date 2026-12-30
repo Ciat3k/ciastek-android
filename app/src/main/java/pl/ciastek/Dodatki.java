@@ -158,6 +158,7 @@ final class Dodatki {
         if ((m = Pattern.compile("(?:(?:zagrajmy w |zrób |włącz |daj |jeszcze jeden )?quiz\\S*|zadaj (?:mi )?pytanie)(?: (?:o|z|na temat) (.+))?").matcher(k)).matches()) return quiz(m.group(1));
         if (k.matches("(zagrajmy|zagramy|pograjmy)( w coś)?|chcę zagrać z tobą|w co możemy zagrać")) return "Znam trzy gry. Powiedz: kamień papier nożyce, zgadnij liczbę albo quiz";
 
+        if (Tekst.sluchanie(k, false).equals("wlacz")) return s.sluchajCicho();
         String poprawka = poprawkaFilmu(k, oryg);
         if (poprawka != null) return poprawka;
         if (k.matches("(co|z czego|z jakiego filmu) (to )?(jest )?(za )?(to )?(film|serial|bajka|anime|edit)( jest)?( na ekranie)?|(co to za|jaki to|z czego (jest )?ten|z jakiego (filmu|serialu) jest ten) "

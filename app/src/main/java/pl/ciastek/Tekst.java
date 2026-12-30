@@ -67,6 +67,47 @@ final class Tekst {
         return ile >= 2;
     }
 
+    private static final Pattern SLUCHAJ = Pattern.compile("(?:włącz |zacznij |wejdź w |przejdź w |ustaw |naucz się )?tryb\\S* (?:cichego )?słuchani\\S*(?: włącz)?|(?:po ?słuchaj|wysłuchaj) mnie(?: (?:teraz|chwilę|tylko|po prostu|przez chwilę))*"
+            + "|(?:tylko |po prostu )+(?:mnie )?(?:po)?słuchaj(?: mnie)?(?: (?:i )?nic nie mów)?|(?:po)?słuchaj(?: mnie)? (?:i |ale )?nic nie mów|nic nie mów,? (?:i )?tylko (?:mnie )?(?:po)?słuchaj(?: mnie)?|chcę się (?:komuś )?wygadać|muszę się (?:komuś )?wygadać");
+    private static final Pattern PO_SLUCHANIU = Pattern.compile("(?:koniec|wyłącz|zakończ|skończ)(?: tryb\\S*)?(?: cichego)? słuchani\\S*|możesz (?:już |teraz )*(?:mówić|gadać|się odezwać|odezwać się)|(?:już )?(?:odezwij się|mów już)|(?:to|już) (?:już )?wszystko|(?:już )?skończyłem|(?:już )?skończyłam");
+    private static final Pattern OPINIA = Pattern.compile("(?:i |no i |to )?(?:co|jak) (?:ty )?(?:o tym |na to )?(?:myślisz|sądzisz|uważasz|powiesz)(?: o tym| na to)?|(?:i |no i )?co ty na to|(?:i )?co mi (?:radzisz|poradzisz|doradzisz)");
+
+    /** Tryb słuchania: "wlacz", a gdy już trwa: "koniec", "opinia" (pyta, co Ciastek o tym myśli), "polecenie" (zaczął od imienia) albo "" (mówi dalej). */
+    static String sluchanie(String t, boolean trwa) {
+        String k = male(t).replaceAll("[,.!?]", " ").replaceAll("\\s+", " ").trim();
+        String bez = k.replaceFirst("^(?:(?:ej|hej|no|dobra|okej) )*ciast(?:ek|ku) ", "");
+        if (!trwa) return SLUCHAJ.matcher(bez).matches() ? "wlacz" : "";
+        if (PO_SLUCHANIU.matcher(bez).matches()) return "koniec";
+        if (OPINIA.matcher(bez).matches()) return "opinia";
+        return bez.equals(k) ? "" : "polecenie";
+    }
+
+    /** Czy pytanie po słuchaniu dotyczy tego, co przed chwilą mówił. Tylko wtedy nagranie trafia do AI. */
+    static boolean oTymCoMowil(String k) {
+        return male(k).matches(".*\\b(myślisz|sądzisz|uważasz|poradź|radzisz|poradzisz|doradź|rad[aęy]|o tym|na to|mówiłem|mówiłam|opowiadałem|opowiadałam|słyszałeś|streść|podsumuj|zrozumiałeś|zapamiętałeś)\\b.*");
+    }
+
+    /** Skleja nagrania (WAV 16 kHz, mono, nagłówek 44 bajty) w jedno. Gdy za długie, zostaje koniec. */
+    static byte[] sklej(List<byte[]> nagrania, int najwyzej) {
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+        byte[] naglowek = null;
+        for (byte[] w : nagrania) if (w != null && w.length > 44) {
+            if (naglowek == null) naglowek = Arrays.copyOf(w, 44);
+            else b.write(new byte[9600], 0, 9600);                   // 0,3 sekundy ciszy
+            b.write(w, 44, (w.length - 44) & ~1);
+        }
+        if (naglowek == null) return null;
+        byte[] d = b.toByteArray();
+        if (d.length > najwyzej) d = Arrays.copyOfRange(d, d.length - (najwyzej & ~1), d.length);
+        byte[] o = Arrays.copyOf(naglowek, 44 + d.length);
+        System.arraycopy(d, 0, o, 44, d.length);
+        for (int i = 0; i < 4; i++) {
+            o[4 + i] = (byte) (36 + d.length >> 8 * i);
+            o[40 + i] = (byte) (d.length >> 8 * i);
+        }
+        return o;
+    }
+
     /** "co tak" -> "tak", "no nie" -> "nie", reszta -> "". */
     static String takNie(String k) {
         List<String> s = Arrays.asList(male(k).replaceAll("[,.!?]", " ").trim().split("\\s+"));

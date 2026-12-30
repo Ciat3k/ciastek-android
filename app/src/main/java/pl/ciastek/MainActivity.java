@@ -153,6 +153,7 @@ public final class MainActivity extends Activity {
 
         k = karta("Słuchanie");
         tekst(k, "Szept: dotknij Ciastka i szepcz. Odpowie też cicho.", 14, false);
+        tekst(k, "Tryb słuchania: powiedz „tylko słuchaj”. Nic nie mówi, dopóki nie powiesz „możesz już mówić” albo go nie dotkniesz. Nagranie trafia do Gemini tylko wtedy, gdy potem zapytasz, co o tym myśli.", 14, false);
         przelacznik(k, "Czekaj na „Ciastek”. Bez tego słucha dopiero po dotknięciu i zużywa mniej baterii", u.tryb().equals("imie"),
                 v -> u.ustaw("tryb", v ? "imie" : "dotyk"));
         przelacznik(k, "Po „wyłącz się” schowaj się i czekaj na „włącz się”. Mikrofon wtedy dalej działa", u.ukrywanie(), v -> u.ustaw("ukrywanie", v));
