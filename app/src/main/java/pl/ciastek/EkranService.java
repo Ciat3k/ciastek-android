@@ -189,6 +189,48 @@ public final class EkranService extends AccessibilityService {
         for (int i = 0; i < w.getChildCount(); i++) wszystkie(w.getChild(i), l, glebokosc + 1);
     }
 
+    /** Pływający pasek nagrywania, np. na Xiaomi i Redmi. 0 = nie ma go, 1 = dotknięty, ale trzeba sprawdzić jeszcze raz, 2 = zatrzymane. */
+    private int nakladka() {
+        StringBuilder pakiety = new StringBuilder();
+        for (android.view.accessibility.AccessibilityWindowInfo o : getWindows()) {
+            AccessibilityNodeInfo korzen = o.getRoot();
+            if (korzen == null || korzen.getPackageName() == null) continue;
+            String p = korzen.getPackageName().toString();
+            pakiety.append(p).append(' ');
+            if (!p.matches("(?i).*(screen_?record|recorder|screencap).*")) continue;
+            List<AccessibilityNodeInfo> l = new ArrayList<>(), klik = new ArrayList<>();
+            wszystkie(korzen, l, 0);
+            for (AccessibilityNodeInfo w : l) {
+                String t = ((w.getContentDescription() == null ? "" : w.getContentDescription()) + " " + (w.getText() == null ? "" : w.getText()) + " "
+                        + (w.getViewIdResourceName() == null ? "" : w.getViewIdResourceName().replaceFirst(".*/", ""))).toLowerCase(Tekst.PL);
+                if (t.matches(".*(stop|zatrzymaj|zakończ|finish).*")) return nacisnij(w) ? 2 : 0;
+                if (w.isClickable()) klik.add(w);
+            }
+            Rect r = new Rect();
+            o.getBoundsInScreen(r);
+            byte[] jpg = zdjecie();
+            Bitmap b = jpg == null ? null : android.graphics.BitmapFactory.decodeByteArray(jpg, 0, jpg.length);
+            if (b != null) {
+                android.graphics.Point e = new android.graphics.Point();
+                ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealSize(e);
+                int w = b.getWidth(), h = b.getHeight();
+                float s = w / (float) e.x;
+                int[] px = new int[w * h];
+                b.getPixels(px, 0, w, 0, 0, w, h);
+                int[] xy = r.width() > e.x * .9 && r.height() > e.y * .9 ? Czerwony.stop(px, w, h)      // okno na cały ekran: tylko pewny kształt
+                        : Czerwony.plama(px, w, h, (int) (r.left * s), (int) (r.top * s), (int) (r.right * s), (int) (r.bottom * s));
+                if (xy != null) {
+                    Dziennik.pisz("Nakładka nagrywania: " + p + ", przyciski: " + klik.size());
+                    dotknij(xy[0] / s, xy[1] / s);
+                    return klik.size() > 1 ? 2 : 1;
+                }
+            }
+            return !klik.isEmpty() && nacisnij(klik.get(klik.size() - 1)) ? 1 : 0;
+        }
+        Dziennik.pisz("Okna: " + pakiety);
+        return 0;
+    }
+
     /** Środek czerwonego przycisku w otwartym panelu powiadomień, w pikselach ekranu, albo null. */
     private float[] czerwonyStop() {
         byte[] jpg = zdjecie();
@@ -206,6 +248,12 @@ public final class EkranService extends AccessibilityService {
 
     /** Rozwija powiadomienia i naciska w nich "Zatrzymaj" przy nagrywaniu ekranu. */
     boolean zatrzymajNagrywanie() {
+        for (int proba = 0; proba < 2; proba++) {                    // pierwsze dotknięcie może tylko rozwinąć zwinięty pasek
+            int w = nakladka();
+            if (w == 2) return true;
+            if (w == 0) break;
+            android.os.SystemClock.sleep(700);
+        }
         if (!performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)) return false;
         for (int proba = 0; proba < 4; proba++) {
             android.os.SystemClock.sleep(700);

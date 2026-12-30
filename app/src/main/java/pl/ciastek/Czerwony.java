@@ -11,6 +11,17 @@ final class Czerwony {
 
     private static boolean bialy(int p) { return (p >> 16 & 255) > 215 && (p >> 8 & 255) > 205 && (p & 255) > 205; }
 
+    /** Środek największej czerwonej plamy w prostokącie albo null. Tylko dla nakładki samego nagrywania. */
+    static int[] plama(int[] px, int w, int h, int x0, int y0, int x1, int y1) {
+        long sx = 0, sy = 0, ile = 0;
+        for (int y = Math.max(0, y0); y < Math.min(h, y1); y++) for (int x = Math.max(0, x0); x < Math.min(w, x1); x++) if (czerwony(px[y * w + x])) {
+            sx += x;
+            sy += y;
+            ile++;
+        }
+        return ile < 12 ? null : new int[]{(int) (sx / ile), (int) (sy / ile)};
+    }
+
     /** {x, y} środka przycisku albo null. Czerwony kwadracik z powiadomienia ani plama na zdjęciu się nie liczą. */
     static int[] stop(int[] px, int w, int h) {
         boolean[] byl = new boolean[px.length];
