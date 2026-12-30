@@ -77,7 +77,7 @@ public static class Ik {
   public static string Du(string p, int s) { var g=new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"); F o; SHCreateItemFromParsingName(p,IntPtr.Zero,ref g,out o); IntPtr h; int k=o.GetImage(new Size(s,s),0,out h); if(k!=0) return "blad "+k; return S(Image.FromHbitmap(h)); }
 }
 "@
-foreach ($p in $args) { Write-Output ("" + $p + " | " + [Ik]::Ma($p) + " | " + [Ik]::Du($p,48) + " | " + [Ik]::Du($p,96)) }
+foreach ($p in $args) { Write-Output ("" + $p + " | " + $(if ($p.StartsWith("::")) {"-"} else {[Ik]::Ma($p)}) + " | " + [Ik]::Du($p,48) + " | " + [Ik]::Du($p,96)) }
 """
 def kolory(*co):
     p = Path(tempfile.gettempdir()) / "kolor.ps1"
@@ -91,6 +91,16 @@ PROBNY, ZPLIKIEM = Path.home() / "Desktop/Probny", Path.home() / "Desktop/Z plik
 for x in (PROBNY, ZPLIKIEM):
     x.mkdir(parents=True, exist_ok=True)
 (ZPLIKIEM / "a.txt").write_text("a")
+def zwykly_uzytkownik():
+    """Ten sam odczyt bez praw administratora, tak jak dziala Explorer. Tylko dla wiadomosci."""
+    wyj, bat = Path(tempfile.gettempdir()) / "kolor.txt", Path(tempfile.gettempdir()) / "kolor.bat"
+    wyj.unlink(missing_ok=True)
+    inny = Path.home() / "Documents/Inny"
+    inny.mkdir(parents=True, exist_ok=True)
+    bat.write_text(f'powershell -NoProfile -ExecutionPolicy Bypass -File "{Path(tempfile.gettempdir()) / "kolor.ps1"}" "{inny}" > "{wyj}" 2>&1', encoding="mbcs")
+    subprocess.run(["runas", "/trustlevel:0x20000", str(bat)], capture_output=True, timeout=60)
+    time.sleep(12)
+    print("folder poza pulpitem, bez administratora:", wyj.read_text(encoding="utf-16" if wyj.read_bytes()[:2] == b"\xff\xfe" else "mbcs", errors="replace")[:400] if wyj.exists() else "brak")
 def ikony():
     return kolory(str(PROBNY), str(ZPLIKIEM), "shell:RecycleBinFolder" if False else "::{645FF040-5081-101B-9F08-00AA002F954E}", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}")
 def fioletowe(t):
@@ -111,6 +121,11 @@ print("motyw wlaczony:", motyw.obecna_tapeta(), pasek())
 assert "zwykly_" in motyw.obecna_tapeta()
 f = fioletowe(ikony())
 print("fioletowe:", f)
+zwykly_uzytkownik()
+nowy = Path.home() / "Desktop/Nowy pozniej"
+nowy.mkdir()
+print("nowy folder:", motyw.ubierz_foldery(), kolory(str(nowy)))
+assert (nowy / "desktop.ini").exists()
 w = subprocess.run([sys.executable, str(FOLDER / "motyw.py"), "zwykly", "bez_ikon", "bez_kursora"], capture_output=True, timeout=180)
 time.sleep(2)
 print("bez ikon:", [(a, b) for a, b in list(zip(stare, stan()))[-10:] if a != b])
@@ -123,7 +138,8 @@ print("motyw przywrocony, roznice:", roznice, pasek())
 assert not roznice
 assert all(f), "ikony sie nie zmienily"
 assert not any(bez[:6]), "ikony nie wrocily"
-for x in (PROBNY, ZPLIKIEM):
+assert not (nowy / 'desktop.ini').exists() and not motyw.atrybuty(nowy) & 1
+for x in (PROBNY, ZPLIKIEM, nowy):
     shutil.rmtree(x)
 shutil.rmtree(FOLDER / "motyw")
 import laczenie  # noqa: E402

@@ -176,6 +176,76 @@ def wlaczony():
     return STARE.exists()
 
 
+# ===== FOLDERY NA PULPICIE =====
+
+def pulpit():
+    """Prawdziwy folder pulpitu, takze przeniesiony na inny dysk."""
+    b = ctypes.create_unicode_buffer(600)
+    ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, b)
+    return Path(b.value)
+
+
+def atrybuty(p, nowe=None):
+    k = ctypes.windll.kernel32
+    if nowe is not None:
+        return k.SetFileAttributesW(str(p), nowe or 0x80)
+    return k.GetFileAttributesW(str(p)) & 0xFFFFFFFF
+
+
+def odswiez_folder(p):
+    ctypes.windll.shell32.SHChangeNotify(0x1000, 5, ctypes.c_wchar_p(str(p)), None)
+    ctypes.windll.shell32.SHChangeNotify(0x2000, 5, ctypes.c_wchar_p(str(p)), None)
+
+
+def foldery_do_zmiany():
+    """Foldery z pulpitu bez wlasnej ikony. Tych, ktore maja juz desktop.ini, nie rusza."""
+    wynik = []
+    for d in os.scandir(pulpit()):
+        try:
+            if d.is_dir(follow_symlinks=False) and not atrybuty(d.path) & 0x406 and not os.path.exists(os.path.join(d.path, "desktop.ini")):     # 0x406: ukryte, systemowe, skroty
+                wynik.append(d.path)
+        except OSError:
+            pass
+    return wynik
+
+
+def ubierz_foldery():
+    """Robi to samo co 'Zmien ikone' we wlasciwosciach folderu. Zapisuje, co zmienil. Zwraca liczbe nowych."""
+    nowe = foldery_do_zmiany()
+    if not nowe or not wlaczony():
+        return 0
+    dane = json.loads(STARE.read_text(encoding="utf-8"))
+    lista, znane = dane.setdefault("foldery", []), {x[0] for x in dane.get("foldery", [])}
+    lista += [[p, atrybuty(p)] for p in nowe if p not in znane]
+    zapisz_stare(dane)
+    ile = 0
+    for p in nowe:
+        ini = Path(p) / "desktop.ini"
+        try:
+            ini.write_text(f"[.ShellClassInfo]\nIconResource={dodatek('folder.ico')},0\n", encoding="utf-16")
+            atrybuty(ini, 0x26)             # ukryty, systemowy, archiwalny
+            atrybuty(p, atrybuty(p) | 1)    # bez tego Windows nie czyta desktop.ini
+            odswiez_folder(p)
+            ile += 1
+        except OSError:                     # brak uprawnien do tego folderu
+            pass
+    return ile
+
+
+def rozbierz_foldery(dane):
+    for p, stare in dane.pop("foldery", []):
+        ini = Path(p) / "desktop.ini"
+        try:
+            if ini.exists() and str(KATALOG) in ini.read_text(encoding="utf-16"):       # tylko nasz plik
+                atrybuty(ini, 0x80)
+                ini.unlink()
+                if not stare & 1:
+                    atrybuty(p, atrybuty(p) & ~1)
+                odswiez_folder(p)
+        except (OSError, UnicodeError):
+            pass
+
+
 def przywroc(wartosci):
     for k, n, stara in wartosci:
         if stara is None:
@@ -218,6 +288,11 @@ def wlacz(wersja, z_ikonami=True, z_kursorem=True):
             klucze = {(k, n) for k, n, _, _ in g}
             przywroc([x for x in dane["wartosci"] if (x[0], x[1]) in klucze])
     ustaw_tapete(plik)
+    if z_ikonami:
+        ubierz_foldery()
+    else:
+        rozbierz_foldery(dane)
+        zapisz_stare(dane)
     odswiez()
 
 
@@ -227,6 +302,7 @@ def wylacz():
         return False
     dane = json.loads(STARE.read_text(encoding="utf-8"))
     przywroc(dane["wartosci"])
+    rozbierz_foldery(dane)
     t, kopia = dane.get("tapeta") or "", KATALOG / "stara_tapeta.jpg"
     if t and not Path(t).exists() and kopia.exists():
         t = str(kopia)

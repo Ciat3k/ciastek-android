@@ -1307,6 +1307,8 @@ def pilnuj_motywu():
     opcje = [x for x, tak in (("bez_ikon", not MOTYW_IKONY), ("bez_kursora", not MOTYW_KURSOR)) if tak]
     chce = chce and " ".join([chce, *opcje, str(motyw.RYSUNEK)])         # zmiana opcji albo nowsze obrazy tez wlaczaja motyw od nowa
     if chce == _motyw_jest and (wlaczony or not chce):
+        if chce and MOTYW_IKONY and sys.platform == "win32":
+            motyw.ubierz_foldery()          # nowe foldery na pulpicie
         return
     w = subprocess.run([sys.executable, str(FOLDER / "motyw.py"), *(chce.split()[:-1] or ["wylacz"])], capture_output=True, timeout=180, creationflags=BEZ_OKNA)
     if w.returncode:
