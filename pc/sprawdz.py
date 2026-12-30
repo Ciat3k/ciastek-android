@@ -143,6 +143,60 @@ assert not any(bez[:6]), "ikony nie wrocily"
 assert not (nowy / 'desktop.ini').exists() and not motyw.atrybuty(nowy) & 1
 for x in (PROBNY, ZPLIKIEM, nowy):
     shutil.rmtree(x)
+import ctypes  # noqa: E402
+import base64  # noqa: E402
+u = ctypes.windll.user32
+u.FindWindowW.restype = ctypes.c_void_p
+def pokaz(nazwa, o, szer=900):
+    b = io.BytesIO()
+    o.resize((szer, round(o.height * szer / o.width))).save(b, "JPEG", quality=62)
+    t = base64.b64encode(b.getvalue()).decode()
+    for i in range(0, len(t), 1800):
+        print(f"OBRAZ {nazwa} {i:06} {t[i:i + 1800]}")
+import io  # noqa: E402
+subprocess.Popen(["explorer.exe", str(Path.home() / "Desktop")])
+time.sleep(8)
+h = u.FindWindowW("CabinetWClass", None)
+print("okno folderu:", h)
+assert h
+u.SetWindowPos(ctypes.c_void_p(h), None, 90, 130, 820, 420, 0x40)
+time.sleep(2)
+goly = ImageGrab.grab().convert("RGB")
+def kadr():
+    return ImageGrab.grab().convert("RGB")
+for wersja in ("swieta", "zwykly", "halloween", "sylwester", "urodziny"):
+    p = subprocess.Popen([sys.executable, str(FOLDER / "okna.py"), wersja, str(os.getpid())], stderr=subprocess.PIPE)
+    time.sleep(4)
+    o = kadr()
+    roz = ImageChops.difference(goly.crop((70, 60, 930, 180)), o.crop((70, 60, 930, 180))).getbbox()
+    print(wersja, "roznica", roz, "zyje", p.poll() is None)
+    assert p.poll() is None and roz, p.stderr.read().decode("utf-8", "replace")[-1500:]
+    pokaz(wersja, o.crop((60, 60, 940, 260)))
+    if wersja == "swieta":
+        u.SetWindowPos(ctypes.c_void_p(h), None, 40, 300, 600, 300, 0x40)        # przesuniete i zwezone
+        time.sleep(1)
+        o = kadr()
+        gora = ImageChops.difference(goly.crop((70, 60, 930, 100)), o.crop((70, 60, 930, 100))).getbbox()
+        print("po przesunieciu, stare miejsce czyste:", gora is None)
+        pokaz("przesuniete", o.crop((20, 230, 700, 420)))
+        n = subprocess.Popen(["notepad.exe"])
+        time.sleep(3)
+        hn = u.FindWindowW("Notepad", None)
+        u.SetWindowPos(ctypes.c_void_p(hn), None, 200, 240, 300, 200, 0x40)
+        u.SetForegroundWindow(ctypes.c_void_p(hn))
+        time.sleep(2)
+        pokaz("notatnik_nad", kadr().crop((20, 200, 700, 480)))
+        n.kill()
+        u.ShowWindow(ctypes.c_void_p(h), 6)
+        time.sleep(2)
+        print("ozdoba po zminimalizowaniu widoczna:", bool(u.IsWindowVisible(ctypes.c_void_p(u.FindWindowW("CiastekOzdoba", None)))))
+        u.ShowWindow(ctypes.c_void_p(h), 9)
+        u.SetWindowPos(ctypes.c_void_p(h), None, 90, 130, 820, 420, 0x40)
+        time.sleep(1)
+    p.terminate()
+    p.wait(10)
+    time.sleep(1)
+u.PostMessageW(ctypes.c_void_p(h), 0x10, 0, 0)
 shutil.rmtree(FOLDER / "motyw")
 import laczenie  # noqa: E402
 import socket  # noqa: E402

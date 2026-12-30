@@ -6,13 +6,14 @@ import sys
 import time
 from pathlib import Path
 
+WZORY = ("*_dane.txt", "*.py")               # obrazy i program; klucze, notatki i ustawienia zostaja
 BEZ_OKNA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def podmien(skad, dokad, kopia):
     """Najpierw kopia starych plikow, potem nowe. Zwraca nazwy podmienionych."""
     kopia.mkdir(parents=True, exist_ok=True)
-    nazwy = [p.name for p in sorted(skad.glob("*.py"))]
+    nazwy = [p.name for w in WZORY for p in sorted(skad.glob(w))]
     for n in nazwy:
         if (dokad / n).exists():
             shutil.copy2(dokad / n, kopia / n)
@@ -26,8 +27,9 @@ def podmien(skad, dokad, kopia):
 
 
 def cofnij(kopia, dokad):
-    for p in kopia.glob("*.py"):
-        shutil.copy2(p, dokad / p.name)
+    for w in WZORY:
+        for p in kopia.glob(w):
+            shutil.copy2(p, dokad / p.name)
 
 
 def uruchom(folder, dodatek=()):

@@ -836,6 +836,7 @@ POLA_PANELU = [
                                                 "sylwester": "Sylwestrowy", "halloween": "Halloween", "urodziny": "Urodzinowy"}, ""),
     ("MOTYW_IKONY", "Motyw zmienia foldery, kosz i komputer", "tak_nie", None, True),
     ("MOTYW_KURSOR", "Motyw zmienia kursor", "tak_nie", None, True),
+    ("MOTYW_OKNA", "Motyw ozdabia okna folderów", "tak_nie", None, True),
     ("Karta graficzna",),
     ("KARTA", "Ciastek może używać karty graficznej", "tak_nie", None, True),
     ("KARTA_TRYB", "Jak mocno", "lista", {"oszczednie": "Oszczędnie", "normalnie": "Normalnie", "maksa": "Na maksa"}, "normalnie"),

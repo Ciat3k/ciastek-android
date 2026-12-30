@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 27 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 28 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -80,7 +80,7 @@ ZAGADUJE = "rzadko"         # wcale, rzadko (do 2 razy dziennie) albo czesciej (
 ZAGADUJE_GLOSEM = False     # inaczej tylko dymek
 WIDZET_ZEGAR = WIDZET_MUZYKA = WIDZET_LISTA = WIDZET_KOMPUTER = False
 WIDZET_ROZMIAR = 115        # w procentach
-MOTYW_IKONY = MOTYW_KURSOR = True        # czy motyw zmienia tez foldery z koszem i kursor
+MOTYW_IKONY = MOTYW_KURSOR = MOTYW_OKNA = True        # czy motyw zmienia tez foldery z koszem, kursor i ozdabia okna folderow
 MOTYW = ""                  # wyglad Windowsa: "" (nie ruszaj), "auto" (zmienia sie na swieta), "zwykly", "swieta", "sylwester", "halloween", "urodziny"
 AKTUALIZACJE = True         # raz dziennie sprawdza nowa wersje na GitHubie, pobiera dopiero po Twoim "tak"
 LIMIT_GRANIA = 0            # po ilu minutach grania przypomnic o przerwie, 0 = nigdy
@@ -617,7 +617,7 @@ W_PANELU = {
     "WYSYLAJ_NAGRANIE": lambda v: isinstance(v, bool), "SLUCHAWKI": lambda v: isinstance(v, bool),
     "PAMIEC_ROZMOW": lambda v: isinstance(v, bool), "ROZWOJ": lambda v: isinstance(v, bool),
     **{n: (lambda v: isinstance(v, bool)) for n in ("KARTA", "KARTA_MOWA", "KARTA_OBRAZKI", "KARTA_ROZMOWA", "KARTA_GRY", "KOPIE_PROJEKTOW", "ZAGADUJE_GLOSEM", "WIDZET_ZEGAR",
-                                                      "WIDZET_MUZYKA", "WIDZET_LISTA", "WIDZET_KOMPUTER", "MOTYW_IKONY", "MOTYW_KURSOR", "OSTRZEGA_DYSK", "LACZENIE",
+                                                      "WIDZET_MUZYKA", "WIDZET_LISTA", "WIDZET_KOMPUTER", "MOTYW_IKONY", "MOTYW_KURSOR", "MOTYW_OKNA", "OSTRZEGA_DYSK", "LACZENIE",
                                                       "POWIADOMIENIA_NA_TELEFON", "AKTUALIZACJE")},
     "MOTYW": lambda v: v in ("", "auto", "zwykly", "swieta", "sylwester", "halloween", "urodziny"),
     "WIDZET_ROZMIAR": lambda v: isinstance(v, (int, float)) and 70 <= v <= 150,
@@ -945,6 +945,7 @@ def pilnuj_dodatkow():
                 print("(telefon się odezwał, przechodzę)")
                 idz_na_telefon()
             pilnuj_motywu()
+            pilnuj_okien()
             pilnuj_grania()
             pilnuj_widzetow()
             if AKTUALIZACJE and time.time() > _aktualizacja_do and not karta.gra and not noc():
@@ -1281,13 +1282,37 @@ def pilnuj_widzetow():
         _widzety = subprocess.Popen([sys.executable, str(FOLDER / "widzety.py"), str(os.getpid())], creationflags=BEZ_OKNA)
 
 
+_okna, _okna_wersja = None, ""              # osobny program z ozdobami na oknach folderow
+
+
+def pilnuj_okien():
+    """Snieg, polewa albo lampki na oknach folderow, takie jak wlaczony motyw."""
+    global _okna, _okna_wersja
+    chce = _motyw_jest.split()[0] if MOTYW and MOTYW_OKNA and _motyw_jest and (FOLDER / "okna.py").exists() and (FOLDER / "motyw_dane.txt").exists() else ""
+    dziala = _okna is not None and _okna.poll() is None
+    if chce == _okna_wersja and (dziala or not chce):
+        return
+    if dziala:
+        _okna.terminate()
+    if chce == _okna_wersja and _okna is not None:              # sam sie zamknal, wiec cos poszlo nie tak
+        print("(ozdoby okien zamknęły się, kod", str(_okna.poll()) + ")")
+        _okna_wersja, _okna = "padly", None
+        return
+    if _okna_wersja == "padly" and chce:
+        return
+    _okna_wersja, _okna = chce, None
+    if chce:
+        with open(TEMP / "ciastek_okna.log", "w", encoding="utf-8") as log:
+            _okna = subprocess.Popen([sys.executable, str(FOLDER / "okna.py"), chce, str(os.getpid())], creationflags=BEZ_OKNA, stderr=log)
+
+
 _motyw_jest, _motyw_do = None, 0            # ktory motyw jest wlaczony i do kiedy nie probowac znowu po bledzie
 
 
 def pilnuj_motywu():
     """Zmienia wyglad Windowsa w osobnym programie i tylko wtedy, gdy trzeba."""
     global _motyw_jest, _motyw_do
-    if not (FOLDER / "motyw.py").exists() or time.time() < _motyw_do or karta and karta.gra:
+    if not (FOLDER / "motyw.py").exists() or not (FOLDER / "motyw_dane.txt").exists() and MOTYW or time.time() < _motyw_do or karta and karta.gra:
         return
     wlaczony = (FOLDER / "motyw" / "przedtem.json").exists()
     if not MOTYW and not wlaczony:
@@ -1706,7 +1731,7 @@ def zdalne_polecenia():
 
 
 def komendy_zycia(k, oryginal):
-    global LACZENIE, most, LIMIT_GRANIA, _czeka_na_telefon, MOTYW, _motyw_do, WIDZET_ROZMIAR
+    global LACZENIE, most, LIMIT_GRANIA, _czeka_na_telefon, MOTYW, _motyw_do, WIDZET_ROZMIAR, MOTYW_OKNA, _okna_wersja
     if not zycie:
         return NIE_ZNAM
     if re.fullmatch(r"(sprawdź|są|czy są) (jakieś |nowe )?aktualizacj\w+|(zaktualizuj|aktualizuj) się|zaktualizuj ciastka|jest nowa wersja|sprawdź nową wersję|jaką masz wersję", k):
@@ -1810,6 +1835,13 @@ def komendy_zycia(k, oryginal):
         WIDZET_ROZMIAR = 115 if m.group(1) == "normalne" else max(70, min(150, WIDZET_ROZMIAR + (15 if m.group(1) in ("większe", "powiększ") else -15)))
         zapisz_ustawienie("WIDZET_ROZMIAR", WIDZET_ROZMIAR)
         return f"Widżety mają teraz {WIDZET_ROZMIAR} procent"
+    m = re.fullmatch(r"(włącz|wyłącz|schowaj|pokaż|usuń) (?:ten |te )?(?:ozdoby|śnieg|polewę|lampki|pajęczyn\w+|dekoracje)(?: (?:na|z) okn\w+| folderów)*", k)
+    if m:
+        MOTYW_OKNA = m.group(1) in ("włącz", "pokaż")
+        zapisz_ustawienie("MOTYW_OKNA", MOTYW_OKNA)
+        _okna_wersja = "" if _okna_wersja == "padly" else _okna_wersja
+        _dodatki_teraz.set()
+        return ("Dobra, ozdabiam okna folderów" if MOTYW else "Dobra. Zobaczysz je, gdy włączysz motyw") if MOTYW_OKNA else "Dobra, okna bez ozdób"
     m = re.fullmatch(r"(włącz|wyłącz|przywróć|zostaw) (?:mi )?(?:mój |moje |swój |swoje |stare |stary |zwykłe |zwykły |fioletowe |fioletowy |twój |twoje )*(foldery|ikony|ikony folderów|kosz|kursor|kursory|myszkę)", k)
     if m:
         nazwa = "MOTYW_KURSOR" if m.group(2)[:2] in ("ku", "my") else "MOTYW_IKONY"
