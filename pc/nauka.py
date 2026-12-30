@@ -63,11 +63,18 @@ def o_filmie(numer):
     except (OSError, ValueError, AttributeError):
         pass
     try:
-        m = re.search(r'"lengthSeconds":"(\d+)"', _pobierz(adres(numer), 3_000_000))
-        dlugosc = int(m.group(1)) if m else 0
+        dlugosc = dlugosc_ze_strony(_pobierz(adres(numer), 3_000_000))
     except (OSError, ValueError):
         pass
     return html.unescape(tytul)[:150], dlugosc
+
+
+def dlugosc_ze_strony(strona):
+    m = re.search(r'"lengthSeconds":\s*"?(\d+)', strona) or re.search(r'"approxDurationMs":\s*"?(\d+)\d{3}\b', strona)
+    if m:
+        return int(m.group(1))
+    m = re.search(r'itemprop="duration" content="PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"', strona)
+    return sum(int(x or 0) * ile for x, ile in zip(m.groups(), (3600, 60, 1))) if m else 0
 
 
 def kawalki(dlugosc):

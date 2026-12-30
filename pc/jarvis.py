@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 31 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 32 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -2267,6 +2267,10 @@ def napisz_kod(prosba, popraw=False):
 
 # ===== NAUKA Z PORADNIKOW =====
 
+class ZaDlugi(BladAI):
+    """Film nie miesci sie w jednym zapytaniu."""
+
+
 _uczy_sie = ""                              # z czego sie teraz uczy
 _nauka_nr = 0
 
@@ -2306,21 +2310,30 @@ def _notatki(nr, numer, tekst, tytul):
         _uczy_sie = tytul or _uczy_sie
     print(f"(uczę się: {tytul or numer or 'strona'}, {dlugosc // 60} min)")
     czesci, brakuje, powod = [], 0, None
-    plan = nauka.kawalki(dlugosc)
-    for od, do in plan:
+    plan, na_probe = nauka.kawalki(dlugosc), False
+    for od, do in plan:                     # plan moze urosnac w trakcie
         try:
             n = _notatka(nr, numer, od, do, tekst, tytul)
+        except ZaDlugi:                     # nieznana dlugosc: idzie po pol godziny, az film sie skonczy
+            print("(film jest za długi na jeden raz, dzielę go)")
+            plan += [(x, x + nauka.KAWALEK) for x in range(0, nauka.NAJDLUZSZY, nauka.KAWALEK)]
+            na_probe = True
+            continue
         except BladAI as blad:
+            if na_probe and czesci and "limit" not in str(blad):
+                break                       # za koncem filmu nic juz nie ma
             brakuje, powod = brakuje + 1, blad
             print(f"(nauka, kawałek od {od // 60} min: {blad})")
-            if "limit" in str(blad) or len(plan) == 1:
-                brakuje = len(plan) - len(czesci)
+            if "limit" in str(blad) or len(plan) == 1 or na_probe:
+                brakuje = 1
                 break
             continue
         if nr != _nauka_nr:                 # w tym czasie ktos kazal przestac
             return ""
         if n:
             czesci.append(n)
+        elif na_probe:
+            break
     if nr != _nauka_nr:
         return ""
     if not czesci:
@@ -2354,6 +2367,8 @@ def _notatka(nr, numer, od, do, tekst, tytul):
             print(f"(nauka, {model}: błąd {kod}: {' '.join(opis.split())[:250]})")
             if kod in (401, 403) and "API key" in opis:
                 raise BladAI("AI odrzuciło zapytanie, sprawdź klucz")
+            if numer and not do and (kod == 400 and "token" in opis.lower() or kod == 429 and "PerDay" not in opis and "token" in opis.lower() and prob >= 2):
+                raise ZaDlugi("film jest za długi")
             if kod == 400 and dokladnie:    # ten model nie zna dokladnych ustawien filmu
                 dokladnie = False
                 continue

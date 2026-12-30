@@ -209,6 +209,8 @@ import nauka  # noqa: E402
 import uiautomation as auto  # noqa: E402
 film = "aqz-KE-bpKQ"                        # Big Buck Bunny, wolna licencja
 print("o filmie:", nauka.o_filmie(film))
+strona = nauka._pobierz(nauka.adres(film), 3_000_000)
+print("strona filmu:", len(strona), {x: x in strona for x in ("lengthSeconds", "approxDurationMs", 'itemprop="duration"', "consent.youtube", "LOGIN_REQUIRED", "captcha")})
 subprocess.Popen(["cmd", "/c", "start", "msedge", "--no-first-run", "--new-window", nauka.adres(film)])
 for _ in range(12):
     time.sleep(3)
