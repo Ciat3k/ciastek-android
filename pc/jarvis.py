@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 26 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 27 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -5431,6 +5431,14 @@ def pewna_komenda(slysze):
     return k if any(w.fullmatch(k) for w in _wzory_komend) else ""
 
 
+def to_nie_do_mnie(slysze):
+    """Spal i obudzilo go zdanie, w ktorym AI wcale nie slyszy imienia, np. dzwiek z filmu."""
+    global _falszywy_alarm
+    if _ze_snu and slysze and not re.search(r"[ck]?[cs]i?[aą]st|cookie|czast", slysze.lower()):
+        _falszywy_alarm = True
+    return _falszywy_alarm and _ze_snu
+
+
 def pytaj_i_mow(rozmowa, nagranie=None):
     """Jak pytaj_model, ale zaczyna mowic, gdy AI jeszcze pisze. Wtedy mow jest typu Powiedziane."""
     if "--cicho" in sys.argv or not kolejnosc_modeli(MODELE_GEMINI) or "gemini" not in ai_wlaczone():
@@ -5453,6 +5461,9 @@ def pytaj_i_mow(rozmowa, nagranie=None):
                 if jest and not slyszalem and slysze:
                     slyszalem = True
                     print(f"Zrozumiałem: {slysze} ({time.time() - poczatek:.1f} s)")
+                    if nagranie and to_nie_do_mnie(slysze):
+                        stan["pewna"] = {"slysze": slysze}
+                        return
                     if nagranie and pewna_komenda(slysze):
                         stan["pewna"] = {"slysze": slysze, "komenda": pewna_komenda(slysze)}
                         return              # wykona ja program, wiec odpowiedz AI jest niepotrzebna
@@ -5622,6 +5633,8 @@ def zapytaj_ai(tekst, nagranie=None):
     pewna = ""
     if nagranie and dane["slysze"]:
         tekst = dane["slysze"]
+        if to_nie_do_mnie(tekst):
+            return None
         pewna = "" if isinstance(dane["mow"], Powiedziane) else pewna_komenda(tekst)
         if pewna:
             dane = dane | {"komenda": pewna, "szukaj": "", "mow": ""}
@@ -5698,6 +5711,29 @@ Pola szukaj i komenda zostaw puste.""")
 # ===== IMIE =====
 
 WSTEPY = {"hej", "ej", "no", "okej", "dobra", "cześć", "słuchaj", "a", "to"}
+
+
+def wola_ze_snu(tekst):
+    """Jak po_slowie_budzacym, ale gdy Ciastek spi. Filmy i rozmowy obok nie moga go budzic.
+
+    Imie musi byc na poczatku ("ciastek, ...", "hej ciastek") albo na koncu krotkiego zdania ("obudź się ciastek").
+    Podobne slowa, jak "ciasto", budza tylko wtedy, gdy padly same.
+    """
+    slowa = tekst.lower().replace(",", " ").split()
+    while len(slowa) > 1 and slowa[0] in WSTEPY:
+        slowa = slowa[1:]
+    if len(slowa) == 1:
+        return "" if slowa[0] in SLOWA_BUDZACE else None
+    if not slowa or len(slowa) > 14:
+        return None
+    if slowa[0] in ("ciastek", "ciastku"):
+        return " ".join(slowa[1:])
+    if len(slowa) <= 4 and slowa[-1] in ("ciastek", "ciastku"):
+        return " ".join(slowa[:-1])
+    return None
+
+
+_ze_snu = _falszywy_alarm = False           # czy obudzilo go dluzsze zdanie i czy AI uslyszalo w nim cos innego niz imie
 
 
 def po_slowie_budzacym(tekst, w_rozmowie=False):
@@ -6233,7 +6269,10 @@ class Rozmowa:
     def uslyszalem(self, tekst, nagranie=None):
         """Obsluguje rozpoznane zdanie. Zwraca False, gdy program ma sie wylaczyc."""
         global czeka_na
-        komenda = po_slowie_budzacym(tekst, self.trwa())
+        global _ze_snu, _falszywy_alarm
+        spal = not self.trwa()
+        komenda = wola_ze_snu(tekst) if spal else po_slowie_budzacym(tekst, True)
+        _ze_snu, _falszywy_alarm = bool(spal and komenda and TRYB != "slowo"), False
         po_imieniu = komenda is not None
         if czeka_na and time.time() > czeka_na[1]:
             czeka_na = None
@@ -6261,6 +6300,13 @@ class Rozmowa:
             dziala, stan = obsluz(komenda, po_imieniu, nagranie)
             if not dziala:
                 return False
+            if _falszywy_alarm:
+                _ze_snu = _falszywy_alarm = False
+                print("(to nie było do mnie, śpię dalej)")
+                self.do = 0
+                postac("spij")
+                return True
+            _ze_snu = False
         else:
             powiedz("Słucham")
             stan = CZEKA
@@ -6452,8 +6498,8 @@ def tryb_glosowy():
             if not wynik:
                 del probki[:-6]             # sama cisza: zostaw pol sekundy na poczatek zdania
                 continue
-            if rozmowa.trwa() or czeka_na or po_slowie_budzacym(wynik) is not None:
-                print("Słyszę:", wynik)     # gdy spi, nie zapisuje w logu tego, co mowisz do innych
+            if (rozmowa.trwa() or czeka_na or wola_ze_snu(wynik) is not None) and (not na_telefonie() or re.search("ciast|komputer", wynik)):
+                print("Słyszę:", wynik)     # gdy spi albo jest w telefonie, nie zapisuje w logu tego, co slyszy obok
             if nauka_glosu and time.time() < nauka_glosu[2]:
                 od_nowa()
                 powiedz(probka_glosu(wynik, probki, czestotliwosc))
@@ -6462,12 +6508,14 @@ def tryb_glosowy():
                 wyczysc()
                 continue
             nauka_glosu = None
-            if (rozmowa.trwa() or czeka_na or po_slowie_budzacym(wynik) is not None) and not wpuszczony(wynik, probki, czestotliwosc):
+            if (rozmowa.trwa() or czeka_na or wola_ze_snu(wynik) is not None) and not wpuszczony(wynik, probki, czestotliwosc):
                 probki.clear()
                 wyczysc()
                 continue
             if na_telefonie():                  # slyszy, ale odpowiada tylko telefon
                 po = po_slowie_budzacym(wynik)
+                if re.fullmatch(r"(idź|wróć|wracaj|chodź|przejdź|iść|i ci|i siły|i idź) (już )?(na|do) komputer\w*", po or wynik):
+                    po = "idź na komputer"  # wyrazne polecenie dziala tez bez imienia i mimo przekrecenia
                 if po is None or not (WROC.search(po) and ("komp" in po or len(po.split()) <= 2)) or re.search("telefon|tablet", po):
                     probki.clear()
                     wyczysc()
@@ -6482,14 +6530,14 @@ def tryb_glosowy():
             if _na_telefonie:                   # telefon zniknal z sieci
                 wroc_na_komputer()
             nagranie = zrob_wav(probki, czestotliwosc) if WYSYLAJ_NAGRANIE else None
-            if karta and (rozmowa.trwa() or po_slowie_budzacym(wynik) is not None):
+            if karta and (rozmowa.trwa() or wola_ze_snu(wynik) is not None):
                 lepiej = "" if OD_RAZU.fullmatch(wynik) else karta.posluchaj(nagranie or zrob_wav(probki, czestotliwosc))
                 lepiej = slowami_karty(lepiej, wynik) if lepiej else ""
                 if lepiej:
                     print("Karta słyszy:", lepiej)
                     wynik, nagranie = lepiej, None      # dokladny tekst wystarczy, nagrania juz nie wysyla
             probki.clear()
-            if rozmowa.trwa() or po_slowie_budzacym(wynik) is not None:
+            if rozmowa.trwa() or wola_ze_snu(wynik) is not None:
                 zycie_zdarzenie("rozmowa")
             if not rozmowa.uslyszalem(wynik, nagranie):
                 return
