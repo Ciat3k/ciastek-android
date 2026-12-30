@@ -63,6 +63,12 @@ final class Gemini {
         return b.append("]}").toString();
     }
 
+    static String wiadomosc(String tekst, List<byte[]> jpegi) {
+        StringBuilder b = new StringBuilder("{\"role\":\"user\",\"parts\":[{\"text\":" + Tekst.json(tekst) + "}");
+        for (byte[] j : jpegi) dolacz(b, "image/jpeg", j);
+        return b.append("]}").toString();
+    }
+
     private static void dolacz(StringBuilder b, String typ, byte[] co) {
         b.append(",{\"inline_data\":{\"mime_type\":\"").append(typ).append("\",\"data\":\"")
                 .append(Base64.getEncoder().encodeToString(co)).append("\"}}");

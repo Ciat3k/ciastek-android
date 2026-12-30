@@ -51,6 +51,7 @@ final class Akcje {
         String czytaj(String jak) throws Gemini.Blad;
         String rozwiaz(String problem) throws Gemini.Blad;
         String narysuj(String opis, boolean zmiana) throws Gemini.Blad;
+        String dodatek(String k, String oryg, Akcje a) throws Gemini.Blad;
         String nauczGlosu(String kto);
         String pisz(boolean tak);
         /** 0 = teraz, -1 = anuluj zaplanowane. */
@@ -138,9 +139,9 @@ final class Akcje {
         return widac.isEmpty() || !widac.contains("launcher");      // blokada zostawia ekran główny
     }
 
-    private boolean strona(String adres) { return start(new Intent(Intent.ACTION_VIEW, Uri.parse(adres))); }
+    boolean strona(String adres) { return start(new Intent(Intent.ACTION_VIEW, Uri.parse(adres))); }
 
-    private static String url(String s) {
+    static String url(String s) {
         try {
             return URLEncoder.encode(s, "UTF-8");
         } catch (java.io.UnsupportedEncodingException e) {
@@ -174,7 +175,7 @@ final class Akcje {
         }
     }
 
-    private String bezEkranu() {
+    String bezEkranu() {
         if (!maEkran(c)) return "W tej wersji nie widzę ekranu. Do tego potrzebna jest wersja z patrzeniem";
         start(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
         return "Do tego muszę widzieć ekran. Włącz mnie w ułatwieniach dostępu, właśnie je otwieram";
@@ -232,9 +233,13 @@ final class Akcje {
                     ? "Jasne, z przyjemnością!" : ch.equals("szalony") ? "Juhuu! Czekolada w mózgu, startujemy!" : "Dobra, wracam do normalności";
         }
         if (k.matches("(co|w czym) .*(umiesz|potrafisz|pomóc|możesz (dla mnie )?zrobić).*|pomoc|jakie (masz|znasz) (funkcje|komendy).*"))
-            return "Uczę się nowych rzeczy, gdy powiesz: naucz się. Przypominam o godzinie albo w sklepie, czytam na głos, rozwiązuję trudne problemy, rysuję obrazki, otwieram aplikacje, dzwonię, szukam w internecie i na YouTube, ustawiam minutnik, budzik i głośność, włączam latarkę, "
+            return "Steruję komputerem, tłumaczę rozmowy, rozpoznaję filmy, porównuję ceny, gram z Tobą i uczę się nowych rzeczy, gdy powiesz: naucz się. Przypominam o godzinie albo w sklepie, czytam na głos, rozwiązuję trudne problemy, rysuję obrazki, otwieram aplikacje, dzwonię, szukam w internecie i na YouTube, ustawiam minutnik, budzik i głośność, włączam latarkę, "
                     + "zapisuję notatki i listy, sprawdzam pogodę, a gdy pozwolisz, patrzę na ekran i klikam. I tańczę!";
 
+        if (!wUmiejetnosci) {
+            String d = ciastek.dodatek(k, oryg, this);
+            if (d != NIE_ZNAM) return d;
+        }
         String nowe = nowe(k, oryg);
         if (nowe != NIE_ZNAM) return nowe;
         String nauka = nauka(k, oryg);
@@ -690,12 +695,38 @@ final class Akcje {
     private boolean zgoda(String jaka) { return c.checkSelfPermission(jaka) == android.content.pm.PackageManager.PERMISSION_GRANTED; }
 
     /** Dzwoni pod numer albo do osoby z kontaktów. Zawsze najpierw pyta, a kontaktów nie wysyła do AI. */
+    /** Zawsze czyta treść i pyta, zanim wyśle. */
+    String sms(String kogo, String tresc) {
+        if (!zgoda(android.Manifest.permission.SEND_SMS)) return "Nie mam zgody na SMS-y. Włącz ją w mojej aplikacji, w Zgodach";
+        String t = tresc.trim().substring(0, 1).toUpperCase(Tekst.PL) + tresc.trim().substring(1);
+        String cyfry = kogo.replaceAll("[ -]", "");
+        if (cyfry.matches("\\+?\\d{9,}")) return potwierdzSms(kogo, cyfry, t);
+        return osoba(kogo, (kto, numer) -> potwierdzSms(kto, numer, t), "Dobra, nie wysyłam");
+    }
+
+    private String potwierdzSms(String kto, String numer, String t) {
+        return potwierdz("Wysłać do: " + kto + ", taki SMS: " + t + ".", () -> {
+            try {
+                android.telephony.SmsManager m = android.os.Build.VERSION.SDK_INT >= 31 ? c.getSystemService(android.telephony.SmsManager.class) : android.telephony.SmsManager.getDefault();
+                m.sendMultipartTextMessage(numer, null, m.divideMessage(t), null, null);
+                return "Wysłane";
+            } catch (RuntimeException e) {
+                Dziennik.pisz("SMS: " + e);
+                return "Nie udało się wysłać SMS-a";
+            }
+        });
+    }
+
     private String zadzwon(String kogo) {
         String cyfry = kogo.replaceAll("[ -]", "");
         if (cyfry.matches("\\+?\\d{3,}")) {
             if (cyfry.length() < 7) return polacz(cyfry, "", false);      // numery alarmowe i krótkie: tylko pokazuje klawiaturę
             return potwierdz("Dzwonić pod " + kogo + "?", () -> polacz(cyfry, kogo, true));
         }
+        return osoba(kogo, this::pytajOPolaczenie, "Dobra, nie dzwonię");
+    }
+
+    private String osoba(String kogo, java.util.function.BiFunction<String, String, String> dalej, String rezygnacja) {
         if (!zgoda(android.Manifest.permission.READ_CONTACTS)) return "Nie mam zgody na kontakty. Włącz dzwonienie w mojej aplikacji";
         Map<String, String> numery = new TreeMap<>();
         double naj = .8;
@@ -715,10 +746,10 @@ final class Akcje {
             }
         }
         if (pasuja.isEmpty()) return NIE_ZNAM;                      // AI może lepiej usłyszeć imię
-        if (pasuja.size() == 1) return pytajOPolaczenie(pasuja.get(0), numery.get(pasuja.get(0)));
+        if (pasuja.size() == 1) return dalej.apply(pasuja.get(0), numery.get(pasuja.get(0)));
         List<String> wybor = pasuja.subList(0, Math.min(4, pasuja.size()));
         ciastek.zapytaj(odp -> {
-            if (odp.matches("(nie|nikt|nieważne|anuluj)( .*)?")) return "Dobra, nie dzwonię";
+            if (odp.matches("(nie|nikt|nieważne|anuluj)( .*)?")) return rezygnacja;
             String kto = null;
             double o = .7;
             for (String n : wybor) {
@@ -728,7 +759,7 @@ final class Akcje {
                     kto = n;
                 }
             }
-            return kto == null ? null : pytajOPolaczenie(kto, numery.get(kto));
+            return kto == null ? null : dalej.apply(kto, numery.get(kto));
         });
         return "Do kogo dokładnie? " + String.join(", ", wybor);
     }

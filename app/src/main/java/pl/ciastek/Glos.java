@@ -120,6 +120,17 @@ final class Glos {
         if (tts.speak(tekst, TextToSpeech.QUEUE_ADD, glosnosc(), "c" + nr++) != TextToSpeech.SUCCESS) koniecJednego();
     }
 
+    /** Mówi w innym języku, a potem wraca do swojego głosu. */
+    void mowJezykiem(String tekst, java.util.Locale jezyk) {
+        if (!gotowy || tekst.trim().isEmpty()) return;
+        if (tts.setLanguage(jezyk) < TextToSpeech.LANG_AVAILABLE) Dziennik.pisz("Brak głosu dla języka " + jezyk + ", pobierz go w ustawieniach syntezy mowy");
+        tts.setSpeechRate(1);
+        tts.setPitch(1);
+        wKolejce.incrementAndGet();
+        if (tts.speak(tekst, TextToSpeech.QUEUE_ADD, glosnosc(), "c" + nr++) != TextToSpeech.SUCCESS) koniecJednego();
+        ustawiony = "-";                                             // następne zwykłe zdanie wybierze głos od nowa
+    }
+
     /** Głośność tylko dla jego głosu. Multimediów nie rusza. */
     private Bundle glosnosc() {
         int g = szeptem ? Math.max(5, Math.min(100, u.glosnosc()) / 4) : u.noc() ? Math.max(8, u.glosnosc() * 2 / 5) : u.glosnosc();

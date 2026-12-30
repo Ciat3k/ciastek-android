@@ -141,7 +141,8 @@ final class Rysownik {
                 elipsa(SX + s * 110, 182, 16, 27, Color.rgb(52, 178, 160));
             }
         }
-        if (p.czapka) czapka();
+        stroj(p.stroj);
+        if (p.czapka && !p.stroj.matches("korona|impreza|dynia")) czapka();
         if (p.okulary) {
             double r = 34 + 2.5 * Math.sin(p.czas * 4);
             elipsa(84, 76, r, r, KONTUR);
@@ -221,6 +222,67 @@ final class Rysownik {
         sciezka.close();
         pelny.setColor(kolor);
         c.drawPath(sciezka, pelny);
+    }
+
+    private void stroj(String s) {
+        switch (s) {
+            case "muszka":
+                for (int k = 4; k >= 0; k -= 4) {
+                    int kolor = k > 0 ? KONTUR : Color.rgb(139, 77, 255);
+                    for (int i = -1; i <= 1; i += 2) wielokat(kolor, SX, 284, SX + i * (36 + k), 266 - k, SX + i * (36 + k), 302 + k);
+                    elipsa(SX, 284, 9 + k, 10 + k, kolor);
+                }
+                elipsa(SX - 3, 281, 3, 3, Color.rgb(200, 170, 255));
+                break;
+            case "szalik":
+                for (int i = 0; i < 2; i++) {
+                    int kolor = i == 0 ? KONTUR : Color.rgb(46, 140, 126), g = i == 0 ? 36 : 27;
+                    lamana(kolor, g, 112, 262, 155, 283, 200, 289, 245, 283, 288, 262);
+                    lamana(kolor, g, 250, 284, 264, 326);
+                }
+                for (int[] x : new int[][]{{140, 276}, {182, 287}, {226, 286}, {266, 273}}) lamana(Color.rgb(250, 226, 170), 7, x[0] - 3, x[1] - 9, x[0] + 3, x[1] + 9);
+                lamana(Color.rgb(250, 226, 170), 7, 251, 314, 273, 308);
+                break;
+            case "ciemne":
+                lamana(KONTUR, 12, 110, 158, 290, 158);
+                for (int i = -1; i <= 1; i += 2) {
+                    elipsa(SX + i * 36, 178, 36, 37, KONTUR);
+                    elipsa(SX + i * 36, 178, 31, 32, Color.rgb(44, 40, 58));
+                    lamana(Color.rgb(150, 150, 180), 6, SX + i * 36 - 17, 170, SX + i * 36 - 5, 160);
+                }
+                break;
+            case "korona":
+                wielokat(KONTUR, 134, 106, 124, 34, 164, 66, 200, 20, 236, 66, 276, 34, 266, 106);
+                wielokat(Color.rgb(250, 200, 66), 141, 98, 134, 50, 166, 77, 200, 34, 234, 77, 266, 50, 259, 98);
+                for (int i = -1; i <= 1; i++) {
+                    elipsa(SX + i * 40, i == 0 ? 84 : 88, 9, 9, KONTUR);
+                    elipsa(SX + i * 40, i == 0 ? 84 : 88, 6, 6, i == 0 ? Color.rgb(90, 190, 240) : Color.rgb(224, 68, 74));
+                }
+                break;
+            case "impreza":
+                wielokat(KONTUR, 142, 106, 208, 14, 262, 100);
+                wielokat(Color.rgb(255, 94, 150), 151, 100, 208, 26, 252, 95);
+                elipsa(186, 82, 8, 8, Color.rgb(255, 226, 90));
+                elipsa(216, 62, 8, 8, Color.rgb(110, 220, 250));
+                elipsa(222, 88, 8, 8, Color.rgb(255, 226, 90));
+                elipsa(205, 46, 8, 8, Color.rgb(190, 130, 255));
+                lamana(KONTUR, 22, 142, 106, 200, 100, 262, 100);
+                lamana(BIEL, 14, 142, 106, 200, 100, 262, 100);
+                elipsa(208, 20, 15, 15, KONTUR);
+                elipsa(208, 20, 11, 11, Color.rgb(255, 226, 90));
+                break;
+            case "dynia":
+                for (int i : new int[]{-1, 1, 0}) {
+                    elipsa(SX + i * 28, 72, (i == 0 ? 24 : 26) + 4, 36, KONTUR);
+                    elipsa(SX + i * 28, 72, i == 0 ? 24 : 26, 32, i == 0 ? Color.rgb(252, 156, 56) : Color.rgb(240, 134, 40));
+                }
+                lamana(KONTUR, 15, 200, 42, 208, 24);
+                lamana(Color.rgb(96, 150, 70), 8, 200, 42, 208, 24);
+                for (int i = -1; i <= 1; i += 2) wielokat(KONTUR, SX + i * 18 - 9, 72, SX + i * 18 + 9, 72, SX + i * 18, 58);
+                lamana(KONTUR, 5, 178, 84, 190, 92, 200, 85, 210, 92, 222, 84);
+                break;
+            default:
+        }
     }
 
     private void czapka() {

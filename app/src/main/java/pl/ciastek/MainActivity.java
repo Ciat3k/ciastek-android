@@ -117,6 +117,17 @@ public final class MainActivity extends Activity {
                 + "Gemini tylko na prośbę albo gdy ma założone okulary. Gdy telefon blokuje włączenie: Informacje o aplikacji, trzy kropki, "
                 + "„Zezwól na ustawienia z ograniczeniami”.", () -> EkranService.ja != null,
                 () -> otworz(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        if (Akcje.maEkran(this)) {
+            zgoda(k, "Czytanie powiadomień (nieobowiązkowe)", "Na prośbę „przeczytaj powiadomienia” i w trybie jazdy. Zostają w telefonie, a kody pomija.",
+                    () -> {
+                        String w = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+                        return w != null && w.contains(getPackageName() + "/");
+                    }, () -> otworz(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+            if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) zgoda(k, "Wysyłanie SMS-ów (nieobowiązkowe)",
+                    "Powiedz „wyślij SMS do mamy, że będę później”. Zawsze przeczyta treść i zapyta, zanim wyśle.",
+                    () -> checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED && checkSelfPermission(Manifest.permission.READ_CONTACTS)
+                            == PackageManager.PERMISSION_GRANTED, () -> requestPermissions(new String[]{Manifest.permission.SEND_SMS, Manifest.permission.READ_CONTACTS}, 3));
+        }
         przycisk(k, "Informacje o aplikacji", v -> otworz(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
 
         k = karta("Klucz Gemini");
@@ -233,6 +244,44 @@ public final class MainActivity extends Activity {
         suwak(k, "wielkosc", 70, 240, u.wielkosc(), v -> "Wielkość: " + v);
         przelacznik(k, "Czasem sam spaceruje po dole ekranu", u.spacer(), v -> u.ustaw("spacer", v));
         przelacznik(k, "Dymek z tekstem", u.dymek(), v -> u.ustaw("dymek", v));
+
+        k = karta("Połączenie z komputerem");
+        tekst(k, "Na komputerze powiedz Ciastkowi „połącz z telefonem” i wpisz tu kod z ekranu. Potem mów np. „na komputerze włącz Spotify”, „wyłącz komputer” albo „idź na komputer”. "
+                + "Oba urządzenia muszą być w tym samym Wi-Fi.", 14, false);
+        EditText kod = pole(k, "XXXX-XXXX-XXXX", u.p.getString("pc_kod", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        TextView pcStan = tekst(k, u.p.getString("pc_kod", "").isEmpty() ? "Niepołączony" : "Połączony z: " + u.p.getString("pc_nazwa", "komputer"), 14, false);
+        przycisk(k, "Połącz", v -> {
+            String t = Polaczenie.czystyKod(kod.getText().toString());
+            if (t.length() != 12) {
+                pcStan.setText("Kod ma 12 znaków. Sprawdź go jeszcze raz.");
+                return;
+            }
+            pcStan.setText("Szukam komputera...");
+            new Thread(() -> {
+                String wynik;
+                try {
+                    Polaczenie p = new Polaczenie(t);
+                    org.json.JSONObject o = new org.json.JSONObject(p.wyslij("{\"typ\":\"co_nowego\",\"czas\":" + System.currentTimeMillis() + "}", 6000));
+                    u.p.edit().putString("pc_kod", t).putString("pc_adres", p.adres).putString("pc_nazwa", o.optString("nazwa")).putString("pc_mac", o.optString("mac")).apply();
+                    wynik = "Połączony z: " + o.optString("nazwa");
+                } catch (java.io.IOException | org.json.JSONException | java.security.GeneralSecurityException e) {
+                    wynik = "Nie udało się. " + (e.getMessage() == null ? "" : e.getMessage()) + ". Sprawdź kod, to samo Wi-Fi i czy zapora Windowsa pozwala Ciastkowi na sieci prywatne.";
+                }
+                String w = wynik;
+                runOnUiThread(() -> pcStan.setText(w));
+            }, "parowanie").start();
+        });
+        przycisk(k, "Rozłącz", v -> {
+            android.content.SharedPreferences.Editor ed = u.p.edit();
+            for (String n : u.p.getAll().keySet()) if (n.startsWith("pc_") || n.startsWith("baza_") || n.startsWith("l_baza_")) ed.remove(n);
+            ed.apply();
+            kod.setText("");
+            pcStan.setText("Niepołączony");
+        });
+
+        k = karta("Zagadywanie");
+        tekst(k, "Ciastek czasem sam pokaże dymek z pomysłem albo wspomnieniem. Nigdy w nocy ani na głos.", 14, false);
+        suwak(k, "zagaduje", 0, 5, u.p.getInt("zagaduje", 2), v -> v == 0 ? "Nie zagaduje" : "Najwyżej " + v + " razy dziennie");
 
         k = karta("Umiejętności");
         tekst(k, "Powiedz: „naucz się…” albo „jak powiem dobranoc, to ścisz telefon i ustaw budzik na siódmą”. Ciastek ułoży to z tego, co umie, opisze i zapyta, "

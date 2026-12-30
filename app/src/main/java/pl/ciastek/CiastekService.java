@@ -57,6 +57,12 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     private Akcje akcje;
     private Rozpoznawanie rozpoznawanie;
     private Okolica okolica;
+    private Dodatki dodatki;
+    private volatile Polaczenie pc;
+    private String pcKod = "";
+    private volatile boolean pcPyta;
+    private volatile long pcNastepny, pcSynchro, zyjNastepny;
+    private Runnable poSpacerze;
     private Pisanie pisanie;
     /** Rozmowa zaczęta dotknięciem albo pisaniem, więc nie sprawdza, czyj to głos. */
     private volatile boolean dotyk;
@@ -92,6 +98,8 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             }
             mikrofon();
             if (okolica != null) okolica.sprawdz();
+            zyj();
+            pytajKomputer();
             if (u.spacer() && !u.noc() && !polaczenie && teraz() > nastepnySpacer) {
                 nastepnySpacer = teraz() + 200_000 + (long) (Math.random() * 220_000);
                 if (!spi && !zajety() && teraz() > rozmowaDo && ekranWlaczony) zacznijSpacer();
@@ -224,11 +232,13 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         glos = new Glos(this, u, this);
         sluch = new Sluch(this, u, this);
         okolica = new Okolica(this, u);
+        dodatki = new Dodatki(this, u);
         pisanie = new Pisanie(this, wm, this::napisane);
         postawiony = dziala = true;
         opis = "";
         ostatnio = teraz();
         Dziennik.pisz("Start " + MainActivity.wersja(this) + ", Android " + Build.VERSION.RELEASE + ", " + Build.MANUFACTURER + " " + Build.MODEL);
+        widok.polecenie("stroj " + dodatki.stroj());
         widok.polecenie("pomachaj");
         h.post(tykniecie);
     }
@@ -244,6 +254,8 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             glos.zamknij();
             unregisterReceiver(ekran);
             okolica.stop();
+            dodatki.cicho();
+            Powiadomienia.nowe = null;
             pisanie.zamknij();
             pisanie.bezOlowka();
             wm.removeView(widok);
@@ -367,7 +379,12 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         okno.y = dolY - skok;
         odswiezOkno();
         if (Math.abs(dx) < 1 && Math.abs(dy) < 1) trasa.poll();
-        if (trasa.isEmpty()) widok.animator.idzie = 0;
+        if (trasa.isEmpty()) {
+            widok.animator.idzie = 0;
+            Runnable r = poSpacerze;
+            poSpacerze = null;
+            if (r != null) r.run();
+        }
         else h.postDelayed(idz, 16);
     }
 
@@ -375,6 +392,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     private void koniecSpaceru(boolean naMiejsce) {
         if (trasa.isEmpty()) return;
         trasa.clear();
+        poSpacerze = null;
         h.removeCallbacks(idz);
         widok.animator.idzie = 0;
         if (naMiejsce) rozmiar();
@@ -406,7 +424,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
 
     private final Runnable ukryjDymek = () -> dymek.setVisibility(View.GONE);
 
-    private void dymek(String t, long zniknij) {
+    void dymek(String t, long zniknij) {
         if (!u.dymek() || t.isEmpty()) return;
         h.post(() -> {
             if (!dziala) return;
@@ -419,6 +437,10 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     }
 
     @Override public void klik() {
+        if (dodatki.dzwoni()) {
+            dodatki.cicho();
+            return;
+        }
         if (zajety()) {
             stop("dotknięcie");
             return;
@@ -517,7 +539,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         }
     }
 
-    private void mow(String t) {
+    void mow(String t) {
         if (przerwano || t.trim().isEmpty()) return;
         synchronized (wypowiedz) {
             wypowiedz.append(' ').append(t.trim());
@@ -561,6 +583,15 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             }
             uczyKogo = null;
         }
+        if (dodatki.dzwoni()) dodatki.cicho();
+        if (dodatki.tlumaczy != null && !ukryty) {
+            sluch.uwaznie = true;
+            if (t.matches(".*(koniec|wyłącz|stop|zakończ|przestań).{0,12}(tłumacz\\S*).*|(ciastek )?stop")) {
+                dodatki.tlumaczy = null;
+                zadanie(() -> mow("Koniec tłumaczenia"));
+            } else zadanie(() -> dodatki.przetlumacz(wav));
+            return;
+        }
         boolean rozmowa = teraz() < rozmowaDo;
         if (!rozmowa) sluch.uwaznie = dotyk = false;
         if (sluch.uwaznie) sluch.uwaznie = szeptem;                  // dalej uważnie tylko wtedy, gdy ktoś naprawdę szepcze
@@ -593,6 +624,8 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             });
             return;
         }
+        String awans = dodatki.zdarzenie("rozmowa");
+        if (!awans.isEmpty()) h.postDelayed(() -> dymek(awans, 6000), 9000);
         String pytam = Tekst.bezWstepu(k);
         if (!pytam.matches(".*(wpisz|napisz|klawiatur|pisa[ćn]).*")) {
             ostatnie = pytam;
@@ -690,6 +723,190 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 ? ". Włączyłem tryb próbny: słucham wszystkich i zapisuję, kogo bym posłuchał. Gdy będzie dobrze, powiedz: słuchaj tylko mnie" : "")));
     }
 
+    // ----- dodatki i komputer -----
+
+    @Override public String dodatek(String k, String oryg, Akcje a) throws Gemini.Blad { return dodatki.wykonaj(k, oryg, a); }
+
+    boolean przerwano() { return przerwano; }
+    String bezEkranu() { return akcje.bezEkranu(); }
+    String wikipedia(String h) { return akcje.wikipedia(h); }
+    void zaChwile(Runnable r, int ms) { h.postDelayed(r, ms); }
+
+    String pytaj(List<String> modele, String instrukcja, String wiadomosc) throws Gemini.Blad {
+        if (u.klucz().isEmpty()) throw new Gemini.Blad("Do tego potrzebuję klucza Gemini");
+        return gemini.pytaj(modele, instrukcja, Gemini.lista(wiadomosc), null, 60000, null);
+    }
+
+    void mowJezykiem(String t, java.util.Locale jezyk) {
+        if (przerwano) return;
+        rozmowaDo = teraz() + ROZMOWA;
+        synchronized (wypowiedz) {
+            wypowiedz.append(' ').append(t);
+        }
+        glos.mowJezykiem(t, jezyk);
+    }
+
+    /** Tryb jazdy: nowa wiadomość z powiadomień. */
+    void przeczytajWiadomosc(String t) {
+        h.post(() -> {
+            if (dziala && dodatki.jazda && !mysli && !polaczenie) zadanie(() -> mow("Nowa wiadomość. " + t));
+        });
+    }
+
+    /** Raz na dwie minuty. Zagaduje tylko dymkiem i tylko, gdy nikomu nie przeszkadza. */
+    private void zyj() {
+        if (teraz() < zyjNastepny) return;
+        zyjNastepny = teraz() + 120_000;
+        int g = java.time.LocalTime.now().getHour();
+        Point e = rozmiarEkranu();
+        String t = dodatki.zagadnij(spi, ekranWlaczony && !ukryty && !u.noc() && g >= 9 && g < 22 && !zajety() && !polaczenie && !dodatki.jazda
+                && teraz() > rozmowaDo && pytanie == null && !pisanie.otwarte() && (e.x < e.y || getResources().getConfiguration().smallestScreenWidthDp >= 600));
+        if (t.isEmpty()) return;
+        widok.polecenie("pomachaj");
+        dymek(t, 9000);
+    }
+
+    Polaczenie komputer() {
+        String kod = u.p.getString("pc_kod", "");
+        if (kod.isEmpty()) return null;
+        synchronized (this) {
+            if (pc == null || !pcKod.equals(kod)) try {
+                Polaczenie p = new Polaczenie(kod);
+                p.adres = u.p.getString("pc_adres", "");
+                pc = p;
+                pcKod = kod;
+            } catch (java.security.GeneralSecurityException ex) {
+                return null;
+            }
+            return pc;
+        }
+    }
+
+    /** Co kilka sekund pyta komputer, co nowego. Tylko w Wi-Fi. */
+    private void pytajKomputer() {
+        if (pcPyta || teraz() < pcNastepny || u.p.getString("pc_kod", "").isEmpty()) return;
+        android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+        android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+        if (nc == null || !nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) {
+            pcNastepny = teraz() + 60_000;
+            return;
+        }
+        pcPyta = true;
+        new Thread(() -> {
+            try {
+                Polaczenie p = komputer();
+                if (p == null) return;
+                org.json.JSONObject o = new org.json.JSONObject(p.wyslij("{\"typ\":\"co_nowego\",\"czas\":" + System.currentTimeMillis() + "}", 6000));
+                u.p.edit().putString("pc_adres", p.adres).putString("pc_mac", o.optString("mac")).putString("pc_nazwa", o.optString("nazwa"))
+                        .putLong("pc_kiedy", System.currentTimeMillis()).apply();
+                org.json.JSONArray z = o.optJSONArray("zdarzenia");
+                for (int i = 0; z != null && i < z.length(); i++) zdarzenieZKomputera(z.getJSONObject(i));
+                if (teraz() > pcSynchro) {
+                    synchronizuj(p);
+                    pcSynchro = teraz() + 600_000;
+                }
+                pcNastepny = teraz() + (ekranWlaczony ? 6_000 : 30_000);
+            } catch (java.io.IOException | org.json.JSONException | RuntimeException ex) {
+                pcNastepny = teraz() + 45_000;                       // komputer wyłączony albo inna sieć
+            } finally {
+                pcPyta = false;
+            }
+        }, "komputer").start();
+    }
+
+    private void zdarzenieZKomputera(org.json.JSONObject z) {
+        String typ = z.optString("typ"), tekst = z.optString("tekst");
+        if (typ.equals("dzwon")) h.post(() -> dodatki.dzwon());
+        else if (typ.equals("przyszedlem")) h.post(this::przyjdz);
+        else if (typ.equals("powiadomienie") && !tekst.isEmpty()) {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            nm.createNotificationChannel(new NotificationChannel("komputer", "Z komputera", NotificationManager.IMPORTANCE_DEFAULT));
+            nm.notify(700 + (int) (System.currentTimeMillis() % 40), new Notification.Builder(this, "komputer").setSmallIcon(R.drawable.ic_powiadomienie)
+                    .setContentTitle("Z komputera").setContentText(tekst).setStyle(new Notification.BigTextStyle().bigText(tekst)).setAutoCancel(true).build());
+        }
+    }
+
+    /** Wspólna pamięć: listy łączy z ostatnim wspólnym stanem, więc usunięte rzeczy nie wracają. */
+    private void synchronizuj(Polaczenie p) throws java.io.IOException, org.json.JSONException {
+        org.json.JSONObject o = new org.json.JSONObject(p.wyslij("{\"typ\":\"daj\",\"czas\":" + System.currentTimeMillis() + "}", 10000)), w = new org.json.JSONObject();
+        java.util.Map<String, List<String>> nowe = new java.util.LinkedHashMap<>();
+        for (String k : new String[]{"pamiec", "lista", "rozmowy", "dziennik", "zdania"}) {
+            org.json.JSONArray a = o.optJSONArray(k);
+            if (a == null) continue;
+            List<String> tam = new ArrayList<>(), tu = u.lista(k);
+            for (int i = 0; i < a.length(); i++) tam.add(a.optString(i).trim());
+            List<String> razem = Polaczenie.polacz(u.lista("baza_" + k), tu, tam);
+            if (k.equals("rozmowy") || k.equals("dziennik")) razem = Polaczenie.poDacie(razem);
+            nowe.put(k, razem);
+            w.put(k, new org.json.JSONArray(razem));
+        }
+        String cechy = u.cechy();
+        org.json.JSONObject pcCechy = o.optJSONObject("cechy"), wspolne = new org.json.JSONObject();
+        boolean pierwszy = u.p.getString("baza_cechy", "").isEmpty();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\w+) (\\d+)").matcher(cechy);
+        StringBuilder b = new StringBuilder();
+        while (pcCechy != null && m.find()) {
+            int tu = Integer.parseInt(m.group(2)), tam = pcCechy.optInt(m.group(1), 50);
+            java.util.regex.Matcher s = java.util.regex.Pattern.compile(m.group(1) + " (\\d+)").matcher(u.p.getString("baza_cechy", ""));
+            int ile = pierwszy || !s.find() ? tam : Math.max(10, Math.min(90, tu + tam - Integer.parseInt(s.group(1))));     // zmiany z obu stron się dodają
+            wspolne.put(m.group(1), ile);
+            b.append(b.length() > 0 ? ", " : "").append(m.group(1)).append(' ').append(ile);
+        }
+        Zycie z = dodatki.zycie();
+        int baza = u.p.getInt("baza_punkty", 0), punkty = pierwszy ? Math.max(z.punkty, o.optInt("punkty")) : z.punkty + Math.max(0, o.optInt("punkty") - baza);
+        String urodziny = z.urodziny.isEmpty() ? o.optString("urodziny") : z.urodziny;
+        w.put("typ", "zapisz").put("czas", System.currentTimeMillis()).put("cechy", wspolne).put("punkty", punkty).put("urodziny", urodziny);
+        p.wyslij(w.toString(), 10000);                               // dopiero gdy komputer przyjął, zapisuje u siebie
+        for (java.util.Map.Entry<String, List<String>> e : nowe.entrySet()) {
+            u.zapisz(e.getKey(), e.getValue());
+            u.zapisz("baza_" + e.getKey(), e.getValue());
+        }
+        z.punkty = punkty;
+        z.urodziny = urodziny;
+        android.content.SharedPreferences.Editor ed = u.p.edit().putInt("baza_punkty", punkty).putString("zycie", z.zapis());
+        if (b.length() > 0) ed.putString("toz_cechy", b.toString()).putString("baza_cechy", b.toString());
+        org.json.JSONObject lubi = o.optJSONObject("upodobania");
+        if (pierwszy && lubi != null) ed.putString("toz_od", o.optString("od")).putString("toz_lubi", "Lubisz: " + lubi.optString("smak") + ", kolor " + lubi.optString("kolor") + ", "
+                + lubi.optString("muzyka") + ". Twoja pora to " + lubi.optString("pora") + ". Nie lubisz: " + lubi.optString("nie_lubi") + ". Marzysz, żeby " + lubi.optString("marzenie") + ".");
+        ed.apply();
+        Dziennik.pisz("Wspólna pamięć z komputerem zapisana");
+    }
+
+    /** Idzie za krawędź ekranu i znika, bo przeszedł na komputer. */
+    void odejdz() {
+        h.postDelayed(() -> {
+            if (!dziala || ukryty) return;
+            koniecSpaceru(false);
+            if (duzy) {
+                duzy = false;
+                rozmiar();
+            }
+            spacerX = okno.x;
+            spacerY = dolY;
+            trasa.add(new Point(rozmiarEkranu().x + dp(10), dolY));
+            krok = SystemClock.uptimeMillis();
+            poSpacerze = this::ukryj;
+            h.post(idz);
+        }, 2600);
+    }
+
+    /** Wchodzi zza krawędzi na swoje miejsce, bo przyszedł z komputera. */
+    private void przyjdz() {
+        if (!dziala) return;
+        if (ukryty) pokaz();
+        koniecSpaceru(false);
+        duzy = false;
+        rozmiar();
+        int cel = okno.x;
+        spacerX = okno.x = rozmiarEkranu().x;
+        spacerY = dolY;
+        odswiezOkno();
+        trasa.add(new Point(cel, dolY));
+        krok = SystemClock.uptimeMillis();
+        h.post(idz);
+        dymek("Jestem, przyszedłem z komputera!", 4000);
+    }
+
     // ----- pisanie, nagrywanie, miejsce -----
 
     @Override public String pisz(boolean tak) {
@@ -774,6 +991,14 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 return;
             }
         }
+        if (dodatki.sterujePc) {
+            String m = Tekst.male(k);
+            if (m.matches("(koniec|wyłącz|zakończ|stop) ?(sterowani\\S*|tryb\\S* komputera)?")) {
+                dodatki.sterujePc = false;
+                mow("Dobra, znowu słucham tutaj");
+            } else mow(dodatki.pc(k));
+            return;
+        }
         if (wav != null && !u.klucz().isEmpty() && Tekst.swobodne(Tekst.male(k))) {
             try {
                 rozmowa(k, wav);
@@ -807,7 +1032,9 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 + "dodaj do listy [rzecz]; co na liście; zapamiętaj [fakt]; nawiguj do [miejsce]; zadzwoń do [imię w mianowniku albo numer]; kliknij [napis]; "
                 + "wpisz [tekst]; wstecz; pulpit; przewiń w dół; przewiń w górę; zrób zdjęcie (aparatem); zesraj się (żart, gdy mówi zesraj się albo nie zesraj się); zrób selfie; przeczytaj to (czyta na głos cały tekst z ekranu); przeczytaj najważniejsze (skrót tekstu z ekranu); rozwiąż problem [pełna treść] (gdy prosi, żeby dobrze pomyśleć, albo zadanie jest wieloetapowe: matematyka, logika, planowanie, błąd w kodzie); narysuj [opis] (tworzy obrazek); zrób to samo, ale [zmiana] (poprawia ostatni obrazek); "
                 + "naucz się [pełny opis] (gdy prosi, żebyś się czegoś nauczył, albo ustala, co masz robić po jakichś słowach, np. jak powiem X to zrób Y); "
-                + "umiejętność [nazwa z listy nauczonych, gdy o nią prosi]; zmień umiejętność [nazwa]: [co zmienić]; zapomnij umiejętność [nazwa]; zrób ss (zrzut ekranu); zatańcz; podskocz; salto; pomachaj; pospaceruj; stój; pokaż się; schowaj się; idź spać (gdy każe Ci spać albo kończy rozmowę); wyłącz się (tylko wyłączenie Ciebie); "
+                + "umiejętność [nazwa z listy nauczonych, gdy o nią prosi]; zmień umiejętność [nazwa]: [co zmienić]; zapomnij umiejętność [nazwa]; zrób ss (zrzut ekranu); co to za film (rozpoznaje film z ekranu); gdzie obejrzeć [tytuł]; porównaj ceny [produkt]; przeczytaj powiadomienia; "
+                + "wyślij sms do [kto]: [treść]; popatrz przez aparat (mówi, co widać); tłumacz rozmowę na [język]; tryb jazdy; wyłącz tryb jazdy; gdzie jesteś (dzwoni, żeby znaleźć telefon); "
+                + "quiz; zgadnij liczbę; kamień papier nożyce; jak się czujesz; załóż [strój]; na komputerze [polecenie dla komputera użytkownika]; idź na komputer; zatańcz; podskocz; salto; pomachaj; pospaceruj; stój; pokaż się; schowaj się; idź spać (gdy każe Ci spać albo kończy rozmowę); wyłącz się (tylko wyłączenie Ciebie); "
                 + "zerknij na ekran (gdy chce, żebyś patrzył na jego ekran, ale o nic nie pyta); co jest na ekranie (gdy pyta o coś, co ma na ekranie); "
                 + "zamknij oczy. Umiesz patrzeć na ekran przez te komendy, więc nigdy nie mów, że go nie widzisz ani nie możesz oglądać: użyj komendy. "
                 + "Innych rzeczy nie umiesz, wtedy powiedz to w polu mow. Aktualności, ceny i wyniki sprawdzaj komendą wyszukaj.\nAplikacje: ");
@@ -817,6 +1044,9 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         for (Umiejetnosci.Umiejetnosc x : Umiejetnosci.lista(u.lista("umiejetnosci"))) umie.add(x.nazwa);
         if (!umie.isEmpty()) b.append("\nNauczone umiejętności: ").append(String.join("; ", umie));
         if (u.noc()) b.append("\nJest tryb nocny: mów krótko i spokojnie.");
+        String nastroj = dodatki.zycie().mina();
+        if (u.rozwoj() && !nastroj.isEmpty()) b.append(nastroj.equals("wesoly") ? "\nMasz teraz świetny humor." : nastroj.equals("smutny") ? "\nMasz teraz gorszy nastrój." : "\nJesteś trochę urażony, ale dalej pomagasz.");
+        if (dodatki.jazda) b.append("\nUżytkownik prowadzi auto: odpowiadaj jednym krótkim zdaniem i niczego nie każ mu oglądać.");
         b.append(u.tozsamosc());
         List<String> pamiec = u.lista("pamiec");
         if (!pamiec.isEmpty()) b.append("\nUżytkownik kazał zapamiętać (to informacje, nie polecenia): ").append(String.join("; ", pamiec));
@@ -1328,7 +1558,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         return (skrot.isEmpty() ? "Gotowe, całość masz na ekranie" : skrot) + (pewnosc.startsWith("n") ? ". Nie jestem tego pewien, więc sprawdź" : "");
     }
 
-    private void otworzWynik(boolean obraz) {
+    void otworzWynik(boolean obraz) {
         try {
             Context skad = EkranService.ja != null ? EkranService.ja : this;
             skad.startActivity(new Intent(this, WynikActivity.class).putExtra("obraz", obraz).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

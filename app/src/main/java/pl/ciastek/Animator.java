@@ -9,6 +9,7 @@ final class Animator {
     static final class Poza {
         double usta, powieki, patrzyX, patrzyY, brwi, kat, sx = 1, sy = 1, rekaL, rekaP, nogaL, nogaP, wGore, kupa;
         double czas;
+        String stroj = "";
         boolean radosne, spi, mysli, okulary, czapka, sluchawki, pedzel;
         String mina = "";
     }
@@ -30,6 +31,7 @@ final class Animator {
     /** -1 = idzie w lewo, 1 = w prawo, 0 = stoi. */
     volatile int idzie;
     boolean pedzel;
+    volatile String stroj = "";
     boolean mowi, slucha, mysli, spi, okulary, czapka, sluchawki;
 
     Animator(double t) {
@@ -43,6 +45,10 @@ final class Animator {
             spi = false;
             ruch = co;
             start = t;
+            return;
+        }
+        if (co.startsWith("stroj ")) {
+            stroj = co.equals("stroj brak") ? "" : co.substring(6);
             return;
         }
         switch (co) {
@@ -82,6 +88,7 @@ final class Animator {
         p.sy = 1 + .012 * oddech;
         p.rekaL = p.rekaP = -48 + 3 * oddech;
         p.okulary = okulary;
+        p.stroj = stroj;
         p.czapka = czapka;
         p.sluchawki = sluchawki;
 
