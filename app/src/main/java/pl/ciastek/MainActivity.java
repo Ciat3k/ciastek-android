@@ -347,6 +347,10 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Zapisane", Toast.LENGTH_SHORT).show();
         });
 
+        k = karta("Aktualizacje");
+        tekst(k, "Raz dziennie sprawdza, czy jest nowa wersja, i pyta, zanim ją pobierze. Działa też „zaktualizuj się”.", 14, false);
+        przelacznik(k, "Sprawdzaj nowe wersje", u.p.getBoolean("aktualizacje", true), v -> u.ustaw("aktualizacje", v));
+
         k = karta("Coś nie działa?");
         tekst(k, "Log zawiera to, co mówisz do Ciastka, i jego odpowiedzi. Klucza w nim nie ma.", 14, false);
         przycisk(k, "Wyślij log", v -> {

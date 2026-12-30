@@ -152,6 +152,13 @@ final class Dodatki {
                 + "|(?:poszukaj|znajdź)(?: mi)? w sklepach (.+)").matcher(oryg.trim());
         if (m.matches()) return ceny((m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3)).replaceAll("[ .?]+$", ""), akcje);
 
+        if (k.matches("(sprawdź|są|czy są) (jakieś |nowe )?aktualizacj\\S+|(zaktualizuj|aktualizuj) się|zaktualizuj ciastka|jest nowa wersja|sprawdź nową wersję")) {
+            String nowa = Aktualizacja.nowa(s, u);
+            if (nowa == null) return "Nie udało się sprawdzić, spróbuj później";
+            if (nowa.isEmpty()) return "Mam najnowszą wersję";
+            s.zapytaj(o -> o.matches(".*\\b(tak|jasne|dawaj)\\b.*") ? Aktualizacja.zainstaluj(s, u) : o.matches(".*\\bnie\\b.*") ? "Dobra" : null);
+            return "Jest nowa wersja, " + nowa + ". Zaktualizować?";
+        }
         if (k.matches("gdzie (ty )?jesteś|gdzie (jest )?(mój )?(telefon|ciastek)|odezwij się|zadzwoń żebym cię znalazł")) return dzwon();
         if (k.matches("(przeczytaj|jakie (są|mam)|co w|pokaż|czytaj) (mi )?(moje |nowe )?powiadomieni\\S*|co nowego|mam (jakieś )?(nowe )?(powiadomienia|wiadomości)")) {
             if (Powiadomienia.ja == null) return "Nie mam zgody na czytanie powiadomień. Włącz ją w mojej aplikacji, w Zgodach";

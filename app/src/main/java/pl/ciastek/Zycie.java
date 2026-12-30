@@ -144,7 +144,7 @@ final class Zycie {
     static final class Gra {
         private final Random los = new Random();
         final boolean liczba;
-        int cel = 1 + new Random().nextInt(100), ruchy, ty, ja;
+        int cel = 1 + new Random().nextInt(100), od = 1, doo = 100, ruchy, ty, ja;
         boolean koniec;
 
         Gra(boolean liczba) { this.liczba = liczba; }
@@ -158,14 +158,18 @@ final class Zycie {
                 return "Dobra, koniec gry" + (liczba ? ". Miałem " + cel : "");
             }
             if (liczba) {
-                int n = Tekst.liczba(k);
-                if (n < 0) return null;
+                int n = Tekst.liczba(k), slow = k.split(" ").length;
+                if (n < 0) return slow <= 2 ? "Nie dosłyszałem, powiedz tylko liczbę" : null;
+                if (slow > 5) return "Powiedz samą liczbę, bo nie wiem, która jest strzałem";
+                if (n < od || n > doo) return "Słyszę " + n + ", a to na pewno nie to. Szukaj od " + od + " do " + doo;
                 ruchy++;
                 koniec = n == cel;
-                return koniec ? "Tak! " + cel + ". Zgadłeś za " + ruchy + ". razem" : n < cel ? "Więcej!" : "Mniej!";
+                if (n < cel) od = n + 1;
+                else doo = n - 1;
+                return koniec ? "Tak! " + cel + ". Zgadłeś za " + ruchy + ". razem" : n + "? " + (n < cel ? "Więcej!" : "Mniej!");
             }
             int on = k.contains("kamie") ? 0 : k.contains("papier") ? 1 : k.contains("nożyc") ? 2 : -1, moj = los.nextInt(3);
-            if (on < 0) return null;
+            if (on < 0) return k.split(" ").length <= 2 ? "Nie dosłyszałem. Kamień, papier czy nożyce?" : null;
             String nazwa = new String[]{"Kamień", "Papier", "Nożyce"}[moj];
             if (on == moj) return "Też " + Tekst.male(nazwa) + "! Remis, jeszcze raz";
             boolean wygral = Math.floorMod(on - moj, 3) == 1;

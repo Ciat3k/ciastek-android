@@ -287,7 +287,7 @@ final class Akcje {
             u.zapisz("proba", l);
             return "Dobra, zaznaczyłem to w raporcie";
         }
-        if (k.matches("(ja )?(wpiszę|wpisze|napiszę|napisze) (to|ci)( to)?|chcę (to |coś )?(na|w)?pisać|(pokaż|daj|otwórz|włącz) (mi )?(klawiaturę|pisanie|pole do pisania)|tryb pisania")) return ciastek.pisz(true);
+        if (k.matches("(ja )?(wpiszę|wpisze|napiszę|napisze|piszę|pisze) (to|ci)( to)?|chcę (to |coś |ci coś )?(na|w)?pisać( .*)?|(pokaż|daj|otwórz|włącz) (mi )?(klawiaturę|pisanie|pole do pisania)|tryb pisania")) return ciastek.pisz(true);
         if (k.matches("wracam do głosu|(schowaj|zamknij|wyłącz) (klawiaturę|pisanie|pole do pisania)")) return ciastek.pisz(false);
         if (k.matches("(włącz )?tryb nocny( włącz)?|bądź cicho w nocy")) {
             u.noc(true);
@@ -324,9 +324,10 @@ final class Akcje {
     }
 
     private String przypomnienia(String k, String oryg) {
-        Matcher m = Pattern.compile("(?:zapamiętaj|zapisz)(?: sobie)?,? (?:to miejsce|że (?:tu|tutaj)(?: jest)?)(?: jako| to)? ?(?:mój |moja |moje )?(.*)").matcher(k);
+        Matcher m = Pattern.compile("(?:zapamiętaj|zapisz)(?: sobie)?,? (?:(?:to |te )?miejsce|że (?:tu|tutaj)(?: jest)?)(?: jako| to)? ?(?:mój |moja |moje )?(.*)").matcher(k);
         if (m.matches()) {
-            String nazwa = m.group(1).trim();
+            String nazwa = m.group(1).replaceAll("[\\[\\]]", "").trim();
+            if (Miejsca.rdzen(nazwa).equals("dom")) nazwa = "dom";
             if (nazwa.isEmpty() || nazwa.split(" ").length > 4) return k.contains("miejsce") ? "Powiedz też nazwę, na przykład: zapamiętaj to miejsce jako dom" : NIE_ZNAM;
             if (!Okolica.zgoda(c) || !Okolica.wlaczona(c)) {
                 start(new Intent(c, ZgodaActivity.class));
@@ -400,6 +401,7 @@ final class Akcje {
                     x = y;
                     zmiana = reszta.substring(Tekst.male(y.nazwa).length()).replaceFirst("^[\\s,]+", "");
                 }
+            if (x == null && !znane.isEmpty() && reszta.matches(".*ostatni.*|(którą|której) (się )?.*nauczył.*")) x = znane.get(znane.size() - 1);
             if (x == null) return "Nie znam takiej umiejętności";
             if (co.equals("opisz") || co.equals("co robi")) return x.nazwa + ": " + x.opis();
             if (co.equals("zmień") || co.equals("popraw")) return ciastek.naucz(zmiana, x);

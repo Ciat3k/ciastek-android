@@ -152,7 +152,11 @@ final class Tekst {
     }
 
     /** Czy każe Ciastkowi iść spać. "Nie mogę spać" i "o której mam iść spać" to zwykła rozmowa. */
+    /** Zdania, które należą do nauczonych umiejętności, np. "dobranoc misiu". Ustawia to usługa. */
+    static volatile java.util.function.Predicate<String> nieSpij = s -> false;
+
     static boolean spanie(String k) {
+        if (male(k).contains("umiejętno") || nieSpij.test(male(k))) return false;
         List<String> s = Arrays.asList(male(k).replaceAll("[,.!?]", " ").trim().split("\\s+"));
         if (s.size() > 9) return false;
         for (String x : s) if (Arrays.asList("mogę", "chce", "chcę", "idę", "kładę", "miałem", "miałam", "powinienem", "powinnam", "której",

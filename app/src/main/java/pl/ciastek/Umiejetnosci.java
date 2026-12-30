@@ -22,10 +22,10 @@ final class Umiejetnosci {
 
     static final String NAUKA = "Układasz nową umiejętność dla asystenta Ciastka na telefonie z gotowych klocków, według prośby użytkownika po polsku.\n"
             + "Kroki pisz po jednym w linii. Dozwolone są TYLKO takie kroki (X i N zastąp treścią):\n"
-            + "otwórz X (aplikacja z listy albo: otwórz stronę ADRES) ; wyszukaj X ; wyszukaj na youtube X ; głośność na N ; głośniej ; ciszej ; wycisz ; "
+            + "otwórz X (aplikacja z listy albo: otwórz stronę ADRES) ; wyszukaj X ; wyszukaj na youtube X ; głośność na N (dźwięk telefonu, tego użyj przy \"ścisz\" i \"wycisz telefon\") ; głośniej ; ciszej ; wycisz ; "
             + "pauza (włącza albo zatrzymuje muzykę) ; następna ; poprzednia ; budzik GG:MM ; minutnik N minut ; przypomnij za N minut o X ; zanotuj X ; dodaj do listy X ; co na liście ; "
             + "przeczytaj notatki ; włącz latarkę ; wyłącz latarkę ; pogoda ; stan baterii ; nawiguj do X ; zadzwoń do X (zawsze pyta o zgodę) ; zrób ss ; pulpit ; "
-            + "mów na N procent (głos Ciastka) ; bądź miły (albo normalny, sarkastyczny, szalony) ; podskocz ; salto ; zatańcz ; pomachaj ; zaśmiej się ; "
+            + "mów na N procent (tylko głos Ciastka) ; bądź miły (albo normalny, sarkastyczny, szalony) ; podskocz ; salto ; zatańcz ; pomachaj ; zaśmiej się ; "
             + "pospaceruj ; stój ; pokaż się ; schowaj się ; idź spać\n"
             + "powiedz: TEKST (można wstawić {godzina} i {data})\nlosowo: TEKST 1 | TEKST 2 | TEKST 3 (powie jeden z nich)\nczekaj N (sekundy, najwyżej 120)\n"
             + "Przed krokiem można dać warunek, wtedy dotyczy tylko tego jednego kroku:\njeśli godzina 22:00-06:00: KROK\njeśli nie godzina 22:00-06:00: KROK\n"
@@ -161,7 +161,7 @@ final class Umiejetnosci {
         boolean wprost = m.matches();
         String czego = wprost ? m.group(1) : k;
         Umiejetnosc naj = null;
-        double ocena = wprost ? .75 : .9;
+        double ocena = wprost ? .75 : k.contains(" ") ? .82 : .9;
         for (Umiejetnosc u : l) {
             List<String> zwroty = new ArrayList<>(u.zwroty);
             zwroty.add(u.nazwa);

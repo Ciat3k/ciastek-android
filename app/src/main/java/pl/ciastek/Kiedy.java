@@ -20,14 +20,16 @@ final class Kiedy {
 
     /** null, gdy nie ma czasu podanego cyframi (wtedy zamieni go na cyfry AI). */
     static Kiedy z(String oryg, LocalDateTime teraz) {
+        oryg = oryg.replaceAll("[\\[\\]]", "");
         Matcher m = Pattern.compile("(?iu)(?:(?:hej|no|dobra|proszę|możesz) )*(?:przypomnij|przypomnieć)(?: mi)?\\s+(.+)").matcher(oryg.trim());
         if (!m.matches()) return null;
         String t = m.group(1);
-        m = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2}) (\\d{1,2}):(\\d{2})\\s*(.*)").matcher(t);
+        m = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2}) (\\d{1,2}):(\\d{2})(?::\\d{2})?\\s*(.*)").matcher(t);
         if (m.matches()) {
             try {
                 LocalDateTime d = LocalDateTime.of(liczba(m.group(1)), liczba(m.group(2)), liczba(m.group(3)), liczba(m.group(4)), liczba(m.group(5)));
-                return d.isAfter(teraz) ? new Kiedy(d, tresc(m.group(6))) : null;
+                if (d.isBefore(teraz.minusMinutes(2))) return null;
+                return new Kiedy(d.isAfter(teraz) ? d : teraz.plusSeconds(10).withNano(0), tresc(m.group(6)));
             } catch (java.time.DateTimeException e) {
                 return null;
             }

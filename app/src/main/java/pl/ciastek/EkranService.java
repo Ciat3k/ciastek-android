@@ -189,6 +189,21 @@ public final class EkranService extends AccessibilityService {
         for (int i = 0; i < w.getChildCount(); i++) wszystkie(w.getChild(i), l, glebokosc + 1);
     }
 
+    /** Środek czerwonego przycisku w otwartym panelu powiadomień, w pikselach ekranu, albo null. */
+    private float[] czerwonyStop() {
+        byte[] jpg = zdjecie();
+        Bitmap b = jpg == null ? null : android.graphics.BitmapFactory.decodeByteArray(jpg, 0, jpg.length);
+        if (b == null) return null;
+        int w = b.getWidth(), h = b.getHeight();
+        int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        int[] xy = Czerwony.stop(px, w, h);
+        if (xy == null || xy[0] < w / 2 || xy[1] > h / 2) return null;
+        android.graphics.Point e = new android.graphics.Point();
+        ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealSize(e);
+        return new float[]{xy[0] * (float) e.x / w, xy[1] * (float) e.y / h};
+    }
+
     /** Rozwija powiadomienia i naciska w nich "Zatrzymaj" przy nagrywaniu ekranu. */
     boolean zatrzymajNagrywanie() {
         if (!performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)) return false;
@@ -211,6 +226,16 @@ public final class EkranService extends AccessibilityService {
                     ocena = o;
                     naj = w;
                 }
+            }
+            boolean panel = korzen.getPackageName() != null && korzen.getPackageName().toString().contains("systemui");
+            if (naj == null && panel && proba > 0) {                 // np. Realme: same ikony, bez napisów
+                float[] xy = czerwonyStop();
+                if (xy != null) return dotknij(xy[0], xy[1]);
+            }
+            if (naj == null && proba == 3) {
+                StringBuilder b = new StringBuilder();
+                for (AccessibilityNodeInfo w : l) if (w.getViewIdResourceName() != null && w.isClickable()) b.append(w.getViewIdResourceName().replaceFirst(".*/", "")).append(' ');
+                Dziennik.pisz("Panel: " + korzen.getPackageName() + ", nagrywa: " + nagrywa + ", przyciski: " + b.substring(0, Math.min(400, b.length())));
             }
             if (naj != null && (nagrywa || ocena == 2)) {
                 Rect r = new Rect();
