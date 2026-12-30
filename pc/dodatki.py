@@ -28,7 +28,8 @@ DUZE = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "Ciastek"
 TRYBY = {"oszczednie": .35, "normalnie": .6, "maksa": .85}
 NIE_GRY = {"explorer.exe", "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vlc.exe", "powerpnt.exe", "mpc-hc64.exe",
            "potplayermini64.exe", "applicationframehost.exe", "python.exe", "pythonw.exe", "searchhost.exe", "lockapp.exe", "photos.exe",
-           "robloxstudiobeta.exe", "blender.exe", "code.exe", "discord.exe", "spotify.exe", "obs64.exe", "shellexperiencehost.exe", ""}
+           "robloxstudiobeta.exe", "blender.exe", "code.exe", "discord.exe", "spotify.exe", "obs64.exe", "shellexperiencehost.exe", "claude.exe", "chatgpt.exe", "steamwebhelper.exe", "steam.exe", "textinputhost.exe", "medal.exe", "snippingtool.exe",
+           "screenclippinghost.exe", "startmenuexperiencehost.exe", ""}
 ZAWSZE_GRY = {"robloxplayerbeta.exe", "javaw.exe"}
 WAGI = "https://huggingface.co/stabilityai/sd-turbo/resolve/main/sd_turbo.safetensors"
 
@@ -46,7 +47,9 @@ def okno_na_wierzchu():
     r, pid = wintypes.RECT(), wintypes.DWORD()
     u.GetWindowRect(wintypes.HWND(okno), ctypes.byref(r))
     u.GetWindowThreadProcessId(wintypes.HWND(okno), ctypes.byref(pid))
-    caly = r.right - r.left >= u.GetSystemMetrics(0) and r.bottom - r.top >= u.GetSystemMetrics(1)
+    # Zmaksymalizowane okno z paskiem tytulu to nie gra, nawet gdy pasek zadan jest ukryty
+    ramka = u.GetWindowLongW(wintypes.HWND(okno), -16) & 0x00C00000 == 0x00C00000
+    caly = not ramka and r.right - r.left >= u.GetSystemMetrics(0) and r.bottom - r.top >= u.GetSystemMetrics(1)
     k.OpenProcess.restype = wintypes.HANDLE
     proces = k.OpenProcess(0x1000, False, pid.value)        # PROCESS_QUERY_LIMITED_INFORMATION
     nazwa = ""
@@ -83,6 +86,8 @@ class Karta:
         self.dane = self._czytaj()
         nazwa, caly = okno_na_wierzchu()
         gra = nazwa if nazwa in ZAWSZE_GRY or caly and nazwa not in NIE_GRY else ""
+        if gra and gra != self.gra:
+            print("(gra na wierzchu:", gra + ")")
         if gra and not self.gra and self.ustaw("KARTA_GRY"):
             self.zwolnij("gra: " + gra)
         self.gra = gra
@@ -167,7 +172,7 @@ class Karta:
             return "Nie widzę karty graficznej"
         if not d["nvidia"]:
             return f"Karta: {d['nazwa']}. Jej pamięci i temperatury nie umiem odczytać"
-        dodatek = " Trwa gra, więc z niej zszedłem." if self.gra and self.ustaw("KARTA_GRY") else ""
+        dodatek = f" Trwa gra {self.gra.removesuffix('.exe')}, więc z niej zszedłem." if self.gra and self.ustaw("KARTA_GRY") else ""
         return f"{d['nazwa']}: zajęte {d['zajete']:g} z {d['vram']:g} GB, {d['temp']} stopni, praca {d['praca']} procent.{dodatek}"
 
     # --- mowa
@@ -376,12 +381,21 @@ def zwolnij_ollame():
 
 KOPIE = DUZE / "kopie"
 ROZSZERZENIA = {".blend", ".rbxl", ".rbxlx"}
-POMIN = {"node_modules", "appdata", "kopie", ".git", "$recycle.bin", "windows"}
+POMIN = {"modele", "poprzednia_wersja", "node_modules", "appdata", "kopie", ".git", "$recycle.bin", "windows"}
 
 
 def foldery_projektow():
     dom = Path.home()
     wynik = []
+    try:                                        # Pulpit i Dokumenty bywaja przeniesione, np. na dysk D
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+            for nazwa in ("Personal", "Desktop"):
+                f = Path(os.path.expandvars(winreg.QueryValueEx(k, nazwa)[0]))
+                if f.is_dir():
+                    wynik.append(f.resolve())
+    except (ImportError, OSError):
+        pass
     for baza in (dom, *dom.glob("OneDrive*")):
         for nazwa in ("Documents", "Dokumenty", "Desktop", "Pulpit"):
             f = baza / nazwa

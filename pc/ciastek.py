@@ -714,7 +714,7 @@ class Okno:
         elif co == "zniknij":
             self.ukryty = True
             self.okno.geometry(POZA_EKRANEM)
-        if co in ("wroc", "duzy", "obudz") and (self.ukryty or self.wychodzi):
+        if co in ("wroc", "duzy") and (self.ukryty or self.wychodzi):
             if self.wychodzi:
                 self.wychodzi, self.odejscie, self.animator.idzie = False, 0.0, 0
             self.ukryty = False
@@ -827,10 +827,11 @@ POLA_PANELU = [
     ("ZAGADUJE", "Sam zagaduje", "lista", {"wcale": "Wcale", "rzadko": "Rzadko, do 2 razy dziennie", "czesciej": "Częściej, do 5 razy dziennie"}, "rzadko"),
     ("ZAGADUJE_GLOSEM", "Zagaduje na głos, a nie tylko dymkiem", "tak_nie", None, False),
     ("LIMIT_GRANIA", "Przypomnij o przerwie po (min grania, 0 = nigdy)", "suwak", (0, 300, 15), 0),
-    ("WIDZET_ZEGAR", "Widżet: zegar i pogoda", "tak_nie", None, False),
-    ("WIDZET_MUZYKA", "Widżet: muzyka", "tak_nie", None, False),
-    ("WIDZET_LISTA", "Widżet: lista", "tak_nie", None, False),
-    ("WIDZET_KOMPUTER", "Widżet: stan komputera", "tak_nie", None, False),
+    ("WIDZET_ZEGAR", "Na pulpicie: zegar i pogoda", "tak_nie", None, False),
+    ("WIDZET_MUZYKA", "Na pulpicie: muzyka", "tak_nie", None, False),
+    ("WIDZET_LISTA", "Na pulpicie: lista", "tak_nie", None, False),
+    ("WIDZET_KOMPUTER", "Na pulpicie: stan komputera", "tak_nie", None, False),
+    ("WIDZET_ROZMIAR", "Wielkość widżetów (%)", "suwak", (70, 150, 5), 100),
     ("Karta graficzna",),
     ("KARTA", "Ciastek może używać karty graficznej", "tak_nie", None, True),
     ("KARTA_TRYB", "Jak mocno", "lista", {"oszczednie": "Oszczędnie", "normalnie": "Normalnie", "maksa": "Na maksa"}, "normalnie"),
@@ -842,6 +843,7 @@ POLA_PANELU = [
     ("KARTA_ZWOLNIJ", "Zwolnij pamięć karty po (min)", "suwak", (1, 60, 1), 5),
     ("Prywatność i komputer",),
     ("POWIADOMIENIA_NA_TELEFON", "Wysyła na połączony telefon to, co mówi sam z siebie", "tak_nie", None, True),
+    ("AKTUALIZACJE", "Raz dziennie sprawdza, czy jest nowa wersja, i pyta o zgodę", "tak_nie", None, True),
     ("OSTRZEGA_DYSK", "Ostrzega, gdy kończy się miejsce na dysku", "tak_nie", None, True),
     ("KOPIE_PROJEKTOW", "Kopie projektów z Blendera i Roblox Studio", "tak_nie", None, True),
     ("WYSYLAJ_NAGRANIE", "Gemini słucha nagrania (lepiej rozumie)", "tak_nie", None, True),

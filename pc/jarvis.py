@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 22 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 23 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -7,7 +7,7 @@ Start:              py jarvis.py
 Test bez mikrofonu: py jarvis.py --tekst
 Ikonka i autostart: py jarvis.py --instaluj      (cofniecie: py jarvis.py --odinstaluj)
 
-Obok maja lezec ciastek.py, dodatki.py, zycie.py, widzety.py i laczenie.py.
+Obok maja lezec ciastek.py, dodatki.py, zycie.py, widzety.py, laczenie.py i aktualizuj.py.
 
 AI jest opcjonalne, zwykle komendy dzialaja bez niego. Dwie mozliwosci:
 - Gemini (przez internet): zapisz klucz w pliku klucz.txt obok tego programu.
@@ -79,6 +79,8 @@ KARTA_TEMP, KARTA_ZWOLNIJ = 80, 5       # najwyzsza temperatura i po ilu minutac
 ZAGADUJE = "rzadko"         # wcale, rzadko (do 2 razy dziennie) albo czesciej (do 5)
 ZAGADUJE_GLOSEM = False     # inaczej tylko dymek
 WIDZET_ZEGAR = WIDZET_MUZYKA = WIDZET_LISTA = WIDZET_KOMPUTER = False
+WIDZET_ROZMIAR = 100        # w procentach
+AKTUALIZACJE = True         # raz dziennie sprawdza nowa wersje na GitHubie, pobiera dopiero po Twoim "tak"
 LIMIT_GRANIA = 0            # po ilu minutach grania przypomnic o przerwie, 0 = nigdy
 OSTRZEGA_DYSK = True        # mowi, gdy konczy sie miejsce na dysku
 LACZENIE = False            # polaczenie z Ciastkiem w telefonie
@@ -497,6 +499,11 @@ def wczytaj_minutniki():
 
 def sprawdz_minutniki():
     global czeka_na
+    if na_telefonie() and not wiadomosci.empty():
+        wiadomosc = wiadomosci.get_nowait()
+        if not isinstance(wiadomosc, tuple):
+            most.zdarzenie("powiadomienie", wiadomosc)
+        return False
     if not wiadomosci.empty():
         od_nowa()
         wiadomosc = wiadomosci.get_nowait()
@@ -609,7 +616,8 @@ W_PANELU = {
     "PAMIEC_ROZMOW": lambda v: isinstance(v, bool), "ROZWOJ": lambda v: isinstance(v, bool),
     **{n: (lambda v: isinstance(v, bool)) for n in ("KARTA", "KARTA_MOWA", "KARTA_OBRAZKI", "KARTA_ROZMOWA", "KARTA_GRY", "KOPIE_PROJEKTOW", "ZAGADUJE_GLOSEM", "WIDZET_ZEGAR",
                                                       "WIDZET_MUZYKA", "WIDZET_LISTA", "WIDZET_KOMPUTER", "OSTRZEGA_DYSK", "LACZENIE",
-                                                      "POWIADOMIENIA_NA_TELEFON")},
+                                                      "POWIADOMIENIA_NA_TELEFON", "AKTUALIZACJE")},
+    "WIDZET_ROZMIAR": lambda v: isinstance(v, (int, float)) and 70 <= v <= 150,
     "ZAGADUJE": lambda v: v in ("wcale", "rzadko", "czesciej"), "LIMIT_GRANIA": lambda v: isinstance(v, (int, float)) and 0 <= v <= 600,
     "KARTA_TRYB": lambda v: v in ("oszczednie", "normalnie", "maksa"), "KARTA_TEMP": lambda v: isinstance(v, (int, float)) and 60 <= v <= 90,
     "KARTA_ZWOLNIJ": lambda v: isinstance(v, (int, float)) and 1 <= v <= 120,
@@ -928,8 +936,12 @@ def pilnuj_dodatkow():
                 zrobione = dodatki.zrob_kopie()
                 if zrobione:
                     print("(kopie projektów:", ", ".join(zrobione[:5]) + ")")
+            if LACZENIE and not most:       # np. po starcie komputera siec nie byla jeszcze gotowa
+                wlacz_most()
             pilnuj_grania()
             pilnuj_widzetow()
+            if AKTUALIZACJE and time.time() > _aktualizacja_do and not karta.gra and not noc():
+                sprawdz_aktualizacje()
         except Exception as blad:
             print("(dodatki:", repr(blad)[:300] + ")")
         time.sleep(15)
@@ -1001,6 +1013,97 @@ def model_w_robloksie(prosba):
     return "Otwieram Roblox Studio. Komendę masz w schowku, wklej ją w Asystencie i naciśnij enter"
 
 
+# ===== AKTUALIZACJE =====
+
+WERSJA = int(re.search(r"wersja (\d+) na", __doc__).group(1))
+WYDANIA = "https://api.github.com/repos/Ciat3k/ciastek-android/releases?per_page=40"
+_aktualizacja_do = time.time() + 90
+_restart = False
+
+
+def nowa_wersja():
+    """(numer, adres paczki, suma kontrolna) albo None, gdy masz najnowsza. OSError, gdy nie da sie sprawdzic."""
+    zadanie = urllib.request.Request(WYDANIA, headers={"User-Agent": "Ciastek", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(zadanie, timeout=20) as odp:
+        wydania = json.load(odp)
+    return najnowsza(wydania, WERSJA)
+
+
+def najnowsza(wydania, moja):
+    naj = None
+    for w in wydania:
+        m = re.fullmatch(r"pc-v(\d+)\.(\d+)", w.get("tag_name", ""))
+        paczka = next((a for a in w.get("assets", []) if a["name"] == "Ciastek-PC.zip"), None)
+        if m and paczka and not w.get("draft") and int(m.group(1)) > moja and (not naj or (int(m.group(1)), int(m.group(2))) > naj[0]):
+            naj = ((int(m.group(1)), int(m.group(2))), paczka["browser_download_url"], str(paczka.get("digest") or ""))
+    return (naj[0][0], naj[1], naj[2]) if naj else None
+
+
+def rozpakuj_wersje(dane, suma, cel):
+    """Sprawdza paczke, zanim cokolwiek podmieni. ValueError, gdy cos sie nie zgadza."""
+    import hashlib
+    import zipfile
+    if suma and suma != "sha256:" + hashlib.sha256(dane).hexdigest():
+        raise ValueError("zła suma kontrolna")
+    with zipfile.ZipFile(io.BytesIO(dane)) as z:
+        nazwy = z.namelist()
+        if "jarvis.py" not in nazwy or any(not re.fullmatch(r"[a-z_]+\.(py|txt)", n) for n in nazwy):
+            raise ValueError("dziwna zawartość paczki")
+        shutil.rmtree(cel, ignore_errors=True)
+        cel.mkdir(parents=True)
+        for n in nazwy:
+            tresc = z.read(n)
+            if n.endswith(".py"):
+                compile(tresc, n, "exec")
+            (cel / n).write_bytes(tresc)
+
+
+def zaktualizuj(wersja):
+    global _restart
+    numer, adres, suma = wersja
+    if not adres.startswith("https://github.com/Ciat3k/ciastek-android/releases/download/"):
+        return "To nie jest adres mojej aktualizacji, więc jej nie pobieram"
+    cel = TEMP / "ciastek_nowa_wersja"
+    try:
+        dane = w_tle(lambda: urllib.request.urlopen(urllib.request.Request(adres, headers={"User-Agent": "Ciastek"}), timeout=60).read())
+        rozpakuj_wersje(dane, suma, cel)
+        wymagania = cel / "wymagania.txt"
+        if wymagania.exists() and wymagania.read_text(encoding="utf-8") != ((FOLDER / "wymagania.txt").read_text(encoding="utf-8") if (FOLDER / "wymagania.txt").exists() else ""):
+            python = Path(sys.executable).with_name("python.exe")
+            w = w_tle(lambda: subprocess.run([str(python if python.exists() else sys.executable), "-m", "pip", "install", "--no-input", "-r", str(wymagania)],
+                                             capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=BEZ_OKNA))
+            if w.returncode:
+                print("(aktualizacja, pip:", w.stderr[-300:] + ")")
+            else:
+                shutil.copy2(wymagania, FOLDER / "wymagania.txt")
+        shutil.copy2(cel / "aktualizuj.py", TEMP / "ciastek_aktualizuj.py")
+        subprocess.Popen([sys.executable, str(TEMP / "ciastek_aktualizuj.py"), str(cel), str(FOLDER), str(os.getpid())], creationflags=BEZ_OKNA, cwd=TEMP)
+    except (OSError, ValueError, SyntaxError, KeyError) as blad:
+        print("(aktualizacja:", repr(blad)[:300] + ")")
+        return "Nie udało się pobrać nowej wersji. Zostaję przy tej"
+    _restart = True
+    return f"Instaluję wersję {numer}. Zaraz wracam!"
+
+
+def sprawdz_aktualizacje(na_prosbe=False):
+    """Raz dziennie w tle albo od razu na prosbe."""
+    global _aktualizacja_do
+    _aktualizacja_do = time.time() + 86400
+    try:
+        nowa = nowa_wersja()
+    except (OSError, ValueError, KeyError) as blad:
+        print("(aktualizacja:", repr(blad)[:200] + ")")
+        _aktualizacja_do = time.time() + 3600
+        return "Nie udało się sprawdzić, spróbuj później"
+    if not nowa:
+        return f"Mam najnowszą wersję, {WERSJA}"
+    if na_prosbe:
+        return zapytaj(f"Jest wersja {nowa[0]}, a mam {WERSJA}. Zaktualizować?", lambda: zaktualizuj(nowa), None)
+    wiadomosci.put((f"Jest moja nowa wersja, {nowa[0]}. Zaktualizować?", lambda k: zaktualizuj(nowa) if re.search(r"\b(tak|jasne|dawaj)\b", k)
+                    else "Dobra, przypomnę jutro" if re.search(r"\bnie\b", k) else None))
+    return ""
+
+
 # ===== ZYCIE, GRY, WIDZETY =====
 
 try:
@@ -1068,7 +1171,7 @@ def ubierz(stroj=None):
 def zyj(rozmowa):
     """Raz na minute: potrzeby i czasem dymek od siebie. Nigdy w nocy, w grze ani przy pelnym ekranie."""
     global _zyje_do
-    if not zycie or time.time() < _zyje_do:
+    if not zycie or time.time() < _zyje_do or na_telefonie():
         return
     pierwszy, _zyje_do = _zyje_do == 0, time.time() + 60
     d = zycie.minelo(moje_zycie(), time.time(), not rozmowa.trwa() and TRYB != "zawsze")
@@ -1158,9 +1261,10 @@ def pilnuj_widzetow():
     if not wlaczone or not (FOLDER / "widzety.py").exists():
         return
     if WIDZET_ZEGAR and time.time() > _pogoda_widzetu[1]:
-        _pogoda_widzetu = (pogoda(), time.time() + 1800)
+        pogoda()
+        _pogoda_widzetu = ("", time.time() + 1800)
     dysk = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
-    dane = {"pogoda": _pogoda_widzetu[0], "ram": pamiec_ram()[0], "procesor": zajety_procesor() if WIDZET_KOMPUTER else 0, "dysk": dysk.free // 2 ** 30}
+    dane = {**_pogoda, "ram": pamiec_ram()[0], "procesor": zajety_procesor() if WIDZET_KOMPUTER else 0, "dysk": dysk.free // 2 ** 30}
     tymczasowy = FOLDER / "widzety.tmp"
     tymczasowy.write_text(json.dumps(dane, ensure_ascii=False), encoding="utf-8")
     os.replace(tymczasowy, FOLDER / "widzety.json")
@@ -1438,10 +1542,31 @@ def od_telefonu(dane):
             zapisz_zycie()
         return {"ok": True}
     if typ == "przejdz":                        # Ciastek przyszedl z telefonu
+        wroc_na_komputer(powiadom=False)
         postac("wroc")
-        postac("pomachaj")
         return {"ok": True}
     return {"blad": "nie znam"}
+
+
+_na_telefonie = False
+
+
+def na_telefonie():
+    """Ciastek jest teraz w telefonie, wiec tutaj milczy. Gdy telefon zniknie z sieci, komputer dziala normalnie."""
+    return bool(_na_telefonie and most and most.polaczony())
+
+
+def wroc_na_komputer(powiadom=True):
+    global _na_telefonie
+    if _na_telefonie:
+        _na_telefonie = False
+        if powiadom and most:
+            most.zdarzenie("wrocil")
+        postac("wroc")
+        postac("pomachaj")
+
+
+WROC = re.compile(r"\b(wróć|wracaj|chodź|idź|przejdź|włącz się|pokaż się)\b")
 
 
 def zdalne_polecenia():
@@ -1469,9 +1594,11 @@ def zdalne_polecenia():
 
 
 def komendy_zycia(k, oryginal):
-    global LACZENIE, most, _widzety, LIMIT_GRANIA
+    global LACZENIE, most, _widzety, LIMIT_GRANIA, _na_telefonie
     if not zycie:
         return NIE_ZNAM
+    if re.fullmatch(r"(sprawdź|są|czy są) (jakieś |nowe )?aktualizacj\w+|(zaktualizuj|aktualizuj) się|zaktualizuj ciastka|jest nowa wersja|sprawdź nową wersję|jaką masz wersję", k):
+        return sprawdz_aktualizacje(na_prosbe=True)
     r = zycie.reakcja(k)
     if r:
         zycie_zdarzenie(r[0])
@@ -1501,7 +1628,7 @@ def komendy_zycia(k, oryginal):
         return "Zapamiętane. Będę pamiętał o kapeluszu!"
     if re.search(r"kamień.*(papier|nożyc)", k) and len(k.split()) < 8:
         return zacznij_gre("kpn")
-    if re.fullmatch(r"(zagrajmy w )?(zgadnij|zgaduj|zgadywanie|zgadnę|zgadywankę)( (jaka to )?liczb\w+)?", k):
+    if re.fullmatch(r"(zagrajmy (teraz )?w )?(zgadnij|zgaduj|zgadywanie|zgadnę|zgadywankę)( (jaka to )?liczb\w+)?", k):
         return zacznij_gre("liczba")
     m = re.fullmatch(r"(?:(?:zagrajmy w |zrób |włącz |daj |jeszcze jeden )?quiz\w*|zadaj (?:mi )?pytanie)(?: (?:o|z|na temat) (.+))?", k)
     if m:
@@ -1562,6 +1689,7 @@ def komendy_zycia(k, oryginal):
     if re.fullmatch(r"(idź|chodź|przejdź|skocz|wskakuj) (na|do) (mojego )?(telefon\w*|tableta?)", k):
         if not most or not most.polaczony():
             return "Nie widzę telefonu. Ciastek w telefonie musi być włączony i w tym samym Wi-Fi"
+        _na_telefonie = True
         most.zdarzenie("przyszedlem")
         postac("wyjdz")
         return "Pa, idę na telefon!"
@@ -1583,7 +1711,7 @@ def komendy_dodatkow(k, oryginal):
     global KARTA, KARTA_TRYB
     if not dodatki:
         return NIE_ZNAM
-    if re.fullmatch(r"(jaki jest )?stan karty( graficznej)?|(jak|co) (tam )?(u |z )?(karty|kartą|karta)( graficzn\w+)?|jaką mam kartę( graficzną)?", k):
+    if re.fullmatch(r"(powiedz( mi)?,? |sprawdź |podaj |pokaż )?(jaki jest )?stan (mojej )?karty( graficznej)?|(jak|co) (tam )?(u |z )?(karty|kartą|karta)( graficzn\w+)?|jaką mam kartę( graficzną)?", k):
         karta.dane = karta._czytaj()
         return karta.opis()
     m = re.fullmatch(r"(nie używaj|używaj|wyłącz|włącz|zejdź z|schodź z|zwolnij) (mojej |moją )?kart[ęyą]( graficzn\w+)?", k)
@@ -1629,7 +1757,7 @@ def komendy_dodatkow(k, oryginal):
                      r"|(?:zrób|stwórz|wygeneruj|zbuduj)(?: mi)? (.+) w (?:roblox|robloks\w*)(?: studio)?$", oryginal, re.I | re.S)
         if m and re.search(r"model|obiekt|siatk", k):
             return model_w_robloksie(m.group(1) or m.group(2))
-        m = re.match(r"(?:(?:hej|no|dobra|weź|proszę|możesz) )*(?:zrób|stwórz|wygeneruj|zbuduj|wymodeluj)(?: mi)? (?:(?:jakiś )?(?:model|obiekt)(?: 3 ?d| trójwymiarowy)?"
+        m = re.match(r"(?:(?:hej|no|dobra|weź|proszę|możesz) )*(?:zrób|stwórz|wygeneruj|zbuduj|wymodeluj)(?: mi)? (?:(?:jakiś )?(?:model|obiekt)(?: 3 ?d| trzy ?d[ey]?| trójwymiarowy)?(?= |$)"
                      r"|(?:w|do) blender\w*)(?: w blenderze)?[\s:,]*(.*)", oryginal, re.I | re.S)
         if m:
             return zrob_model3d(m.group(1).strip())
@@ -2030,7 +2158,7 @@ def opisz_kroki(kroki):
 def znajdz_umiejetnosc(k):
     """Umiejetnosc po nazwie albo zwrocie, ktorym sie ja uruchamia."""
     m = re.fullmatch(r"(?:(?:włącz|uruchom|zrób|użyj|odpal) )?umiejętno\w+ (.+)", k)
-    szukane, naj, ocena = m.group(1) if m else k, None, .75 if m else .9
+    szukane, naj, ocena = m.group(1) if m else k, None, .75 if m else .82 if " " in k else .9
     for u in wczytaj_umiejetnosci():
         for zwrot in [u["nazwa"], *u["wyzwalacze"]]:
             zwrot = str(zwrot).lower()
@@ -2254,6 +2382,8 @@ def wpuszczony(komenda, probki, czestotliwosc):
     v = odcisk(probki, czestotliwosc)
     procent, kto = max((podobny_glos(v, p), k) for k, p in osoby.items()) if v else (-1, "")
     w = werdykt_glosu(procent)
+    if w == 2 and len((po_slowie_budzacym(komenda) or komenda).split()) <= 2:
+        w = 1                               # jedno, dwa slowa to za malo, zeby kogos odrzucic
     odrzuca = w == 2 or w == 1 and bool(WAZNE.search(komenda))
     if KTO_MOWI == "proba" or odrzuca:
         print(f"(głos: {'za krótko' if procent < 0 else f'{procent}% {kto}'}, {WERDYKTY[w]})")
@@ -2515,6 +2645,8 @@ def nauka_i_tozsamosc(k, oryginal):
             pasuja = [x for x in wczytaj_umiejetnosci() if reszta.startswith(x["nazwa"].lower())]
             u = max(pasuja, key=lambda x: len(x["nazwa"]), default=None)
             zmiana = reszta[len(u["nazwa"]):] if u else ""
+        if not u and re.search(r"ostatni|(którą|której) (się )?.*nauczył", reszta) and wczytaj_umiejetnosci():
+            u, zmiana = wczytaj_umiejetnosci()[-1], ""
         if not u:
             return "Nie znam takiej umiejętności"
         if co in ("opisz", "co robi"):
@@ -4593,6 +4725,9 @@ def pobierz(adres, **parametry):
         return json.loads(odp.read().decode("utf-8"))
 
 
+_pogoda = {}                               # ostatnia pogoda w liczbach, dla widzetu
+
+
 def pogoda():
     try:
         miejsca = pobierz("https://geocoding-api.open-meteo.com/v1/search",
@@ -4601,12 +4736,13 @@ def pogoda():
             return "Nie znam miasta " + MIASTO
         d = pobierz("https://api.open-meteo.com/v1/forecast",
                     latitude=miejsca[0]["latitude"], longitude=miejsca[0]["longitude"],
-                    current="temperature_2m,wind_speed_10m",
+                    current="temperature_2m,wind_speed_10m,weather_code",
                     daily="temperature_2m_max,temperature_2m_min,precipitation_probability_max",
                     timezone="auto", forecast_days=1)
     except OSError:
         return "Nie mam internetu, więc nie sprawdzę pogody"
     dzien = d["daily"]
+    _pogoda.update(temp=round(d["current"]["temperature_2m"]), kod=d["current"].get("weather_code"), opady=dzien["precipitation_probability_max"][0])
     return (f"{MIASTO}: teraz {round(d['current']['temperature_2m'])} stopni, "
             f"dziś od {round(dzien['temperature_2m_min'][0])} "
             f"do {round(dzien['temperature_2m_max'][0])}. "
@@ -6100,12 +6236,17 @@ def tryb_glosowy():
                 probki.clear()
             rozmowa.sprawdz_cisze()
             wczytaj_ustawienia()
+            if _restart:
+                zapisz_rozmowe(w_tle=False)
+                postac("zniknij")
+                return
             napisane = odbierz_napisane()
             if zdalne_polecenia():
                 wyczysc()
                 probki.clear()
             zyj(rozmowa)
             if napisane:                    # pisanie omija sprawdzanie glosu
+                wroc_na_komputer()
                 print("Napisane:", napisane)
                 bez = po_slowie_budzacym(napisane)
                 dziala, stan = obsluz((bez or napisane.lower()).strip(" .!"), True)
@@ -6140,6 +6281,21 @@ def tryb_glosowy():
                 probki.clear()
                 wyczysc()
                 continue
+            if na_telefonie():                  # slyszy, ale odpowiada tylko telefon
+                po = po_slowie_budzacym(wynik)
+                if po is None or not (WROC.search(po) and ("komp" in po or len(po.split()) <= 2)) or re.search("telefon|tablet", po):
+                    probki.clear()
+                    wyczysc()
+                    continue
+                wroc_na_komputer()
+                od_nowa()
+                powiedz("Jestem z powrotem!")
+                rozmowa.przedluz(CZEKA)
+                probki.clear()
+                wyczysc()
+                continue
+            if _na_telefonie:                   # telefon zniknal z sieci
+                wroc_na_komputer()
             nagranie = zrob_wav(probki, czestotliwosc) if WYSYLAJ_NAGRANIE else None
             if karta and (rozmowa.trwa() or po_slowie_budzacym(wynik) is not None):
                 lepiej = "" if OD_RAZU.fullmatch(wynik) else karta.posluchaj(nagranie or zrob_wav(probki, czestotliwosc))
@@ -6190,6 +6346,9 @@ if __name__ == "__main__":
     if "--instaluj" in sys.argv or "--odinstaluj" in sys.argv:
         print(zainstaluj() if "--instaluj" in sys.argv else odinstaluj())
         sys.exit()
+    if "--po-aktualizacji" in sys.argv or "--cofnieta" in sys.argv:
+        time.sleep(3)
+        wiadomosci.put(f"Zaktualizowany! Mam teraz wersję {WERSJA}" if "--cofnieta" not in sys.argv else "Nowa wersja się nie uruchomiła, więc wróciłem do poprzedniej")
     if juz_dziala():
         if sys.stdout:
             print("Ciastek już działa, więc tylko go budzę.")

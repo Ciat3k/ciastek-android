@@ -119,12 +119,15 @@ def zagadnij(d, teraz, ile, dziennik=(), dzien=None):
     return random.choice(ZAGADKI)
 
 
+KOMENDA = re.compile(r"(otwórz|włącz|wyłącz|zamknij|idź|puść|zrób|powiedz|jaka|jaki|która|ile|głośniej|ciszej|pokaż|schowaj|załóż|quiz)\b")
+
+
 class Gra:
     """Jedna gra naraz. odpowiedz(k) zwraca tekst albo None, gdy to nie bylo do gry."""
 
     def __init__(self, co, quiz=None):
         self.co, self.quiz, self.koniec, self.ruchy, self.wynik = co, quiz, False, 0, [0, 0]
-        self.liczba = random.randint(1, 100)
+        self.liczba, self.od, self.do = random.randint(1, 100), 1, 100
 
     def start(self):
         return {"kpn": "Do dwóch wygranych. Mów: kamień, papier albo nożyce!", "liczba": "Mam liczbę od 1 do 100. Zgaduj!",
@@ -137,7 +140,7 @@ class Gra:
         if self.co == "kpn":
             m = re.search(r"kamie|papier|nożyc", k)
             if not m:
-                return None
+                return "Nie dosłyszałem. Kamień, papier czy nożyce?" if len(k.split()) <= 2 and not KOMENDA.match(k) else None
             on, ja = ["kamie", "papier", "nożyc"].index(m.group(0)), random.randrange(3)
             nazwa = ["kamień", "papier", "nożyce"][ja]
             if on == ja:
@@ -150,11 +153,19 @@ class Gra:
             return f"{nazwa.capitalize()}. Punkt dla {'Ciebie' if wygral else 'mnie'}. Dalej!"
         if self.co == "liczba":
             if liczba is None:
-                return None
+                return "Nie dosłyszałem, powiedz tylko liczbę" if len(k.split()) <= 2 and not KOMENDA.match(k) else None
+            if len(k.split()) > 5:
+                return "Powiedz samą liczbę, bo nie wiem, która jest strzałem"
+            if not self.od <= liczba <= self.do:        # zwykle zle uslyszane, np. "osiem" zamiast "czterdziesci osiem"
+                return f"Słyszę {liczba}, a to na pewno nie to. Szukaj od {self.od} do {self.do}"
             self.ruchy += 1
             if liczba == self.liczba:
                 self.koniec = True
                 return f"Tak! {self.liczba}. Zgadłeś za {self.ruchy}. razem"
-            return "Więcej!" if liczba < self.liczba else "Mniej!"
+            if liczba < self.liczba:
+                self.od = liczba + 1
+                return f"{liczba}? Więcej!"
+            self.do = liczba - 1
+            return f"{liczba}? Mniej!"
         self.koniec = True
         return ""                               # quiz ocenia AI

@@ -12,6 +12,7 @@ from PIL import ImageGrab
 import ciastek
 import dodatki
 import jarvis
+import aktualizuj  # noqa: F401
 
 print("Python", sys.version)
 print("Karta:", dodatki.Karta(lambda n: getattr(jarvis, n))._czytaj(), "| okno:", dodatki.okno_na_wierzchu())
@@ -39,9 +40,15 @@ async def sesja():
     return (await M.request_async()).get_current_session()
 print("Muzyka: sesja", asyncio.run(sesja()))
 (FOLDER / "ustawienia.json").write_text(json.dumps({"WIDZET_ZEGAR": True, "WIDZET_MUZYKA": True, "WIDZET_LISTA": True, "WIDZET_KOMPUTER": True}), encoding="utf-8")
+przed = ImageGrab.grab().convert("RGB")
 (FOLDER / "lista.txt").write_text("mleko\nchleb\n", encoding="utf-8")
 p = subprocess.Popen([sys.executable, str(FOLDER / "widzety.py"), str(os.getpid())], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 time.sleep(6)
+po = ImageGrab.grab().convert("RGB")
+from PIL import ImageChops
+zmiana = ImageChops.difference(przed, po).getbbox()
+ramka = po.crop((po.width - 200, 20, po.width - 10, 60))
+print("ekran", po.size, "zmiana", zmiana, "kolory panelu", sorted(ramka.getcolors(99999), reverse=True)[:3], "najjasniejszy", max(ramka.getdata()))
 zyje = p.poll() is None
 p.kill()
 blad = p.stderr.read().decode("utf-8", "replace")
@@ -60,6 +67,6 @@ most.zamknij()
 print("most dziala, mac:", bool(laczenie.adres_mac()))
 jarvis.pilnuj_grania() if jarvis.karta else None
 print(jarvis.lokalna_komenda("jak się czujesz"))
-for smiec in ("karta.json", "ustawienia.json", "tozsamosc.json", "napisane.txt", "lista.txt", "zycie.json", "czas_gier.json", "widzety_miejsca.json"):
+for smiec in ("karta.json", "ustawienia.json", "tozsamosc.json", "napisane.txt", "lista.txt", "zycie.json", "czas_gier.json", "widzety_panel.json", "widzety.json", "obecna.txt"):
     (FOLDER / smiec).unlink(missing_ok=True)
 print("OK")

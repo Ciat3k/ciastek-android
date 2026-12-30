@@ -20,9 +20,9 @@ jobs:
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory pc/paczka | Out-Null
           Copy-Item -Recurse $env:pythonLocation pc/paczka/python
-          Copy-Item pc/jarvis.py, pc/ciastek.py, pc/dodatki.py, pc/zycie.py, pc/widzety.py, pc/laczenie.py pc/paczka
+          Copy-Item pc/jarvis.py, pc/ciastek.py, pc/dodatki.py, pc/zycie.py, pc/widzety.py, pc/laczenie.py, pc/aktualizuj.py, pc/wymagania.txt pc/paczka
           $py = "pc/paczka/python/python.exe"
-          & $py -m pip install --no-cache-dir --no-warn-script-location vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
+          & $py -m pip install --no-cache-dir --no-warn-script-location -r pc/wymagania.txt
           if ($LASTEXITCODE) { exit 1 }
           Push-Location pc/paczka
           & python/python.exe -m piper.download_voices pl_PL-gosia-medium
@@ -44,6 +44,7 @@ jobs:
           & $iscc "/DWersja=$w" pc/ciastek.iss
           if ($LASTEXITCODE) { exit 1 }
           Add-Content $env:GITHUB_ENV "WERSJA=$w"
+          Compress-Archive -Path pc/jarvis.py, pc/ciastek.py, pc/dodatki.py, pc/zycie.py, pc/widzety.py, pc/laczenie.py, pc/aktualizuj.py, pc/wymagania.txt -DestinationPath wynik/Ciastek-PC.zip
       - name: Zainstaluj na probe
         run: |
           Start-Process wynik/Ciastek-instalator.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
@@ -53,4 +54,4 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
       - name: Wydanie
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "pc-v$env:WERSJA.${{ github.run_number }}" wynik/Ciastek-instalator.exe --latest=false --title "Ciastek na Windowsa, wersja $env:WERSJA" --notes "Uruchom Ciastek-instalator.exe. Windows moze ostrzec, ze nie zna wydawcy, bo instalator nie ma platnego podpisu."
+        run: gh release create "pc-v$env:WERSJA.${{ github.run_number }}" wynik/Ciastek-instalator.exe wynik/Ciastek-PC.zip --latest=false --title "Ciastek na Windowsa, wersja $env:WERSJA" --notes "Uruchom Ciastek-instalator.exe. Windows moze ostrzec, ze nie zna wydawcy, bo instalator nie ma platnego podpisu."
