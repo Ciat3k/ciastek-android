@@ -862,7 +862,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         Czytanie c = czytane;
         String s = czyta && c != null ? Tekst.sterowanie(t) : null;
         if (s == null) return false;
-        for (int i = Math.max(0, c.gdzie - 1); i <= c.gdzie + 1 && i < c.zdania.size(); i++)
+        for (int i = Math.max(0, c.gdzie - 1); i <= c.gdzie && i < c.zdania.size(); i++)
             if (Tekst.male(c.zdania.get(i)).contains(s)) return false;
         Dziennik.pisz("Czytanie: " + s);
         ster = s;
