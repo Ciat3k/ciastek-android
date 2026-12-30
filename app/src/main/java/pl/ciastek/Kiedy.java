@@ -36,7 +36,7 @@ final class Kiedy {
         if (m.matches()) {
             Tekst.Czas c = Tekst.czas(Tekst.male(m.group(2)));
             if (c.sekundy > 0) {
-                String reszta = c.reszta;
+                String reszta = Tekst.male(m.group(2)).endsWith(" o " + c.reszta) ? "o " + c.reszta : c.reszta;
                 String przed = m.group(1).trim();
                 return new Kiedy(teraz.plusSeconds(c.sekundy).withNano(0), tresc(przed.isEmpty() ? reszta : przed));
             }
@@ -71,7 +71,7 @@ final class Kiedy {
     private static int liczba(String s) { return Integer.parseInt(s); }
 
     static String tresc(String s) {
-        s = s.replaceAll("[\\t\\n]+", " ").replaceAll("\\s+", " ").trim().replaceFirst("^[,:\\s]+", "").replaceFirst("(?iu)^(że|żeby|żebym|o)\\s+", "").replaceAll("[\\s,.]+$", "");
+        s = s.replaceAll("[\\t\\n]+", " ").replaceAll("\\s+", " ").trim().replaceFirst("^[,:\\s]+", "").replaceFirst("(?iu)^(że|żeby|żebym)\\s+", "").replaceFirst("(?iu)^o\\s+", "Pamiętaj o ").replaceAll("[\\s,.]+$", "");
         return s.isEmpty() ? "Miałem Ci przypomnieć" : s;
     }
 

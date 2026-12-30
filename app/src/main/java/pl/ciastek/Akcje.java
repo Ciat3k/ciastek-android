@@ -347,7 +347,7 @@ final class Akcje {
             Przypomnienia.dodaj(c, u, w);
             boolean gotowe = Okolica.zgoda(c) && Okolica.wlaczona(c);
             start(new Intent(c, ZgodaActivity.class));                 // także po to, żeby usługa mogła użyć lokalizacji
-            return "Zapisane. " + z[0] + ": " + w.tresc + (gotowe ? "" : ". Potwierdź jeszcze lokalizację na ekranie");
+            return "Zapisane. " + z[0] + ": " + w.tresc.replaceFirst("^Pamiętaj ", "") + (gotowe ? "" : ". Potwierdź jeszcze lokalizację na ekranie");
         }
         if (k.matches(".*\\bprzypomnieni\\S*.*")) {
             List<Miejsca.Wpis> l = Przypomnienia.lista(u);
@@ -376,7 +376,7 @@ final class Akcje {
         w.kiedy = Przypomnienia.milis(kiedy.czas);
         w.tresc = kiedy.co;
         Przypomnienia.dodaj(c, u, w);
-        return "Przypomnę " + Kiedy.opis(kiedy.czas, LocalDateTime.now()) + ": " + kiedy.co;
+        return "Przypomnę " + Kiedy.opis(kiedy.czas, LocalDateTime.now()) + ": " + kiedy.co.replaceFirst("^Pamiętaj ", "");
     }
 
     /** Wykonywany jest krok umiejętności, więc nie szuka kolejnej umiejętności. */
