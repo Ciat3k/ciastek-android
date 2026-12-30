@@ -53,6 +53,37 @@ final class Tekst {
         return w.contains(t) || zlepek.length() >= 8 && w.contains(" " + zlepek + " ");      // hashtag, np. #foxterandmax
     }
 
+    private static final Pattern WZMIANKA = Pattern.compile("(?iu)\\b(guy|girl|dude|actor|actress|person|man|woman|lady|kid|he|she|aktor\\S*|facet|gość|typ|babka|laska|on|ona|ten|ta|to)\\b.{0,40}\\b(from|z)\\b"
+            + "|\\b(podcast|song|soundtrack|music|piosenk\\S*|muzyk\\S*|nuta|better than|lepsz\\S* niż|like in|jak w)\\b");
+
+    /** Czy któryś z wierszy po prostu podaje tytuł: sam albo z paroma słowami. Wzmianka o aktorze się nie liczy. */
+    static boolean podanyTytul(String tytul, String wiersze) {
+        int ile = 0;
+        for (String w : wiersze.split("\n")) {
+            if (!jestTytul(tytul, w) || WZMIANKA.matcher(w).find()) continue;
+            if (golo(w).split(" ").length - golo(tytul).split(" ").length <= 5) return true;
+            ile++;
+        }
+        return ile >= 2;
+    }
+
+    /** "co tak" -> "tak", "no nie" -> "nie", reszta -> "". */
+    static String takNie(String k) {
+        List<String> s = Arrays.asList(male(k).replaceAll("[,.!?]", " ").trim().split("\\s+"));
+        if (s.size() > 4) return "";
+        if (s.contains("nie") || s.contains("anuluj") || s.contains("zostaw")) return "nie";
+        for (String x : s) if (Arrays.asList("tak", "jasne", "dawaj", "potwierdzam", "pewnie", "no", "okej", "wyłącz", "wyłączaj").contains(x)) return "tak";
+        return "";
+    }
+
+    /** "masz wyłączyć komputer", "zgaś kompa" -> polecenie dla komputera albo "". */
+    static String zasilaniePc(String k) {
+        java.util.regex.Matcher m = Pattern.compile("(?:(?:masz|możesz|weź|proszę|chcę|żebyś|no|dobra|to|teraz|ciastek|ej|już|mi) )*(wyłącz\\S*|zgaś|zgasić|zamknij|zamknąć|zrestartuj|zrestartować|uruchom ponownie|zablokuj|zablokować)"
+                + " (?:mi |mój |ten |swój |cały )*(?:komputer\\S*|komp|kompa|peceta|pc|windowsa)(?: (?:teraz|już|proszę|całkiem|całkowicie))*").matcher(male(k).replaceAll("[,.!?]", " ").replaceAll("\\s+", " ").trim());
+        if (!m.matches()) return "";
+        return m.group(1).startsWith("zablok") ? "zablokuj" : m.group(1).matches("zrestart.*|uruchom.*") ? "uruchom ponownie" : "wyłącz komputer";
+    }
+
     private static String golo(String s) {
         return Normalizer.normalize(s.toLowerCase(PL).replace('ł', 'l'), Normalizer.Form.NFKD).replaceAll("\\p{M}", "").replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
     }

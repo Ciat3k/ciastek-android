@@ -753,6 +753,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
 
     String pytaj(List<String> modele, int limitMs, String instrukcja, String wiadomosc) throws Gemini.Blad {
         if (u.klucz().isEmpty()) throw new Gemini.Blad("Do tego potrzebuję klucza Gemini");
+        if (przerwano) throw new Gemini.Blad("");                    // "stop" padło między jednym pytaniem a drugim
         return gemini.pytaj(modele, instrukcja, Gemini.lista(wiadomosc), null, limitMs, null);
     }
 

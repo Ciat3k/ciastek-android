@@ -86,10 +86,12 @@ final class Gemini {
         przerwane = false;
         if (klucz.isEmpty()) throw new Blad("Nie mam klucza Gemini. Wpisz go w aplikacji");
         String ostatni = "AI teraz nie działa, spróbuj za chwilę";
+        long koniec = System.currentTimeMillis() + (limitMs < 30_000 ? 2L * limitMs : 10L * limitMs);      // krótkie pytania nie mogą czekać na wszystkie modele po kolei
         for (int runda = 0; runda < 2; runda++) {
             boolean przeciazone = false;
             for (String model : modele) {
                 if (przerwane) throw new Blad("");
+                if (System.currentTimeMillis() > koniec) throw new Blad(ostatni);
                 if (System.currentTimeMillis() < odpoczywa.getOrDefault(model, 0L)) continue;
                 StringBuilder tekst = new StringBuilder();
                 try {
