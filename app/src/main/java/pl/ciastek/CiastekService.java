@@ -748,9 +748,11 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     String wikipedia(String h) { return akcje.wikipedia(h); }
     void zaChwile(Runnable r, int ms) { h.postDelayed(r, ms); }
 
-    String pytaj(List<String> modele, String instrukcja, String wiadomosc) throws Gemini.Blad {
+    String pytaj(List<String> modele, String instrukcja, String wiadomosc) throws Gemini.Blad { return pytaj(modele, 60000, instrukcja, wiadomosc); }
+
+    String pytaj(List<String> modele, int limitMs, String instrukcja, String wiadomosc) throws Gemini.Blad {
         if (u.klucz().isEmpty()) throw new Gemini.Blad("Do tego potrzebuję klucza Gemini");
-        return gemini.pytaj(modele, instrukcja, Gemini.lista(wiadomosc), null, 60000, null);
+        return gemini.pytaj(modele, instrukcja, Gemini.lista(wiadomosc), null, limitMs, null);
     }
 
     void mowJezykiem(String t, java.util.Locale jezyk) {
@@ -1068,6 +1070,9 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         for (Umiejetnosci.Umiejetnosc x : Umiejetnosci.lista(u.lista("umiejetnosci"))) umie.add(x.nazwa);
         if (!umie.isEmpty()) b.append("\nNauczone umiejętności: ").append(String.join("; ", umie));
         if (u.noc()) b.append("\nJest tryb nocny: mów krótko i spokojnie.");
+        String film = u.p.getString("film", "");
+        if (!film.isEmpty()) b.append("\nOstatnio rozpoznany film: ").append(film).append(". Gdy użytkownik mówi \"ten film\" w notatce, przypomnieniu albo prośbie o zapisanie, wpisz ten tytuł, "
+                + "a komendy co to za film używaj tylko, gdy pyta o nowy. Poprawiając przypomnienie, podaj od razu całe nowe przypomnij, stare zniknie samo.");
         String nastroj = dodatki.zycie().mina();
         if (u.rozwoj() && !nastroj.isEmpty()) b.append(nastroj.equals("wesoly") ? "\nMasz teraz świetny humor." : nastroj.equals("smutny") ? "\nMasz teraz gorszy nastrój." : "\nJesteś trochę urażony, ale dalej pomagasz.");
         if (dodatki.jazda) b.append("\nUżytkownik prowadzi auto: odpowiadaj jednym krótkim zdaniem i niczego nie każ mu oglądać.");

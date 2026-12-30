@@ -108,6 +108,7 @@ final class Gemini {
                     if (tekst.length() > 0) return tekst.toString();
                     log.pisz("AI " + model + ": brak odpowiedzi na czas");
                     ostatni = "Gemini nie odpowiedziało na czas";
+                    odpoczywa.put(model, System.currentTimeMillis() + 180_000);
                 } catch (IOException e) {
                     if (przerwane) throw new Blad("");
                     if (tekst.length() > 0) return tekst.toString();

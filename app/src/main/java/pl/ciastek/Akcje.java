@@ -380,9 +380,12 @@ final class Akcje {
         if (kiedy == null) return NIE_ZNAM;
         Miejsca.Wpis w = new Miejsca.Wpis();
         w.kiedy = Przypomnienia.milis(kiedy.czas);
-        w.tresc = kiedy.co;
+        String film = u.p.getString("film", "");
+        w.tresc = !film.isEmpty() && kiedy.co.matches("(?iu).*(ten|tego|tym) film\\S*.*") ? kiedy.co + ": " + film : kiedy.co;
+        for (Miejsca.Wpis x : Przypomnienia.lista(u)) if (!x.miejsce() && x.czeka() && Math.abs(x.kiedy - w.kiedy) < 60_000
+                && Tekst.podobienstwo(x.tresc, w.tresc) > .5) Przypomnienia.usun(c, u, x.id);         // poprawia stare, zamiast dodawać drugie
         Przypomnienia.dodaj(c, u, w);
-        return "Przypomnę " + Kiedy.opis(kiedy.czas, LocalDateTime.now()) + ": " + kiedy.co.replaceFirst("^Pamiętaj ", "");
+        return "Przypomnę " + Kiedy.opis(kiedy.czas, LocalDateTime.now()) + ": " + w.tresc.replaceFirst("^Pamiętaj ", "");
     }
 
     /** Wykonywany jest krok umiejętności, więc nie szuka kolejnej umiejętności. */

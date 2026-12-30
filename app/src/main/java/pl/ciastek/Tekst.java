@@ -361,9 +361,8 @@ final class Tekst {
     /** Gdy Ciastek mówi, słyszy też sam siebie, więc wtedy trzeba powiedzieć też jego imię. */
     static boolean stop(String tekst, boolean mowi) {
         if (!STOP.matcher(tekst).find()) return false;
-        if (!mowi) return true;
         for (String s : tekst.split("\\s+")) if (IMIONA.contains(s)) return true;
-        return false;
+        return !mowi && tekst.trim().matches("(stop ?)+");             // "stój" czy "cicho" z filmu albo z telewizora to za mało
     }
 
     static String bezWstepu(String k) {

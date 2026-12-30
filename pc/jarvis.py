@@ -1418,8 +1418,8 @@ def co_to_za_film():
 
 
 def gdzie_obejrzec(tytul):
-    otworz_strone("https://www.justwatch.com/pl/wyszukaj?q=" + quote_plus(tytul))
-    return f"Otwieram JustWatch. Tam widać, gdzie legalnie jest {tytul}"
+    otworz_strone("https://www.google.com/search?q=" + quote_plus(f"justwatch {tytul} gdzie obejrzeć online"))
+    return f"Szukam, gdzie legalnie obejrzeć {tytul}. Wejdź w wynik z JustWatch"
 
 
 SKLEPY = {"Allegro": "https://allegro.pl/listing?string=", "AliExpress": "https://pl.aliexpress.com/w/wholesale-{}.html", "Temu": "https://www.temu.com/pl/search_result.html?search_key="}
@@ -5333,6 +5333,8 @@ def kontekst(tekst, nagranie=None):
     if PAMIEC_ROZMOW and czytaj_linie(ROZMOWY):
         linie.append("[Wcześniejsze rozmowy, wspominaj tylko, gdy pasują do tematu: "
                      + " | ".join(czytaj_linie(ROZMOWY)[-8:]) + "]")
+    if _film:
+        linie.append(f"[Ostatnio rozpoznany film: {_film}. Gdy mówi o tym filmie w notatce albo przypomnieniu, wpisz tytuł]")
     if wczytaj_umiejetnosci():
         linie.append("[Nauczone umiejętności: " + "; ".join(u["nazwa"] for u in wczytaj_umiejetnosci()[-40:]) + "]")
     if oczy.otwarte:
@@ -5574,8 +5576,10 @@ def slychac_stop(tekst):
     """Na glosnikach slyszy tez sam siebie, wiec domyslnie trzeba powiedziec imie i stop."""
     slowa = tekst.split()
     stopy = [i for i, x in enumerate(slowa) if x in SLOWA_STOP]
-    if SLUCHAWKI or not _gra_glos:          # gdy nic nie mowi, nie moze uslyszec sam siebie
+    if SLUCHAWKI:
         return bool(stopy)
+    if not _gra_glos and stopy and set(slowa) == {"stop"}:      # "stój" czy "cicho" z filmu to za malo
+        return True
     imiona = [i for i, x in enumerate(slowa) if x in SLOWA_BUDZACE]
     return any(abs(a - b) <= 2 for a in stopy for b in imiona)
 

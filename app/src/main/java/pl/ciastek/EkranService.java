@@ -63,6 +63,21 @@ public final class EkranService extends AccessibilityService {
         for (int i = 0; i < w.getChildCount(); i++) zbieraj(w.getChild(i), l, glebokosc + 1);
     }
 
+    /** Otwiera komentarze pod filmikiem (TikTok, Reels, Shorts), zwraca napisy z nich i je zamyka. "" = nie ma takiego przycisku. */
+    String komentarze() {
+        for (Element e : elementy()) {
+            if (e.nazwa.length() > 90 || !e.nazwa.toLowerCase(Tekst.PL).matches("(?s).*(komentarz|comment).*")) continue;
+            String przed = napisy();
+            if (!kliknij(e)) continue;
+            android.os.SystemClock.sleep(2600);
+            String po = napisy();
+            if (po.equals(przed)) continue;
+            performGlobalAction(GLOBAL_ACTION_BACK);
+            return po;
+        }
+        return "";
+    }
+
     /** Akapity widoczne teraz na ekranie, bez przycisków i menu. */
     List<String> akapity() {
         List<Czytanie.Kawalek> l = new ArrayList<>();
