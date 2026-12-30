@@ -2267,10 +2267,6 @@ def napisz_kod(prosba, popraw=False):
 
 # ===== NAUKA Z PORADNIKOW =====
 
-class ZaDlugi(BladAI):
-    """Film nie miesci sie w jednym zapytaniu."""
-
-
 _uczy_sie = ""                              # z czego sie teraz uczy
 _nauka_nr = 0
 
@@ -5251,6 +5247,10 @@ def instrukcja_ciastka():
 
 class BladAI(Exception):
     pass
+
+
+class ZaDlugi(BladAI):
+    """Film nie miesci sie w jednym zapytaniu."""
 
 
 class BrakChmury(BladAI):
