@@ -79,7 +79,6 @@ PERS = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 AKC = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent"
 DWM = r"Software\Microsoft\Windows\DWM"
 PULPIT = r"Control Panel\Desktop"
-KLASY = r"Software\Classes"
 ZNACZKI = r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID"
 KOSZ, KOMPUTER = ZNACZKI + r"\{645FF040-5081-101B-9F08-00AA002F954E}\DefaultIcon", ZNACZKI + r"\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\DefaultIcon"
 KURSORY = r"Control Panel\Cursors"
@@ -101,8 +100,7 @@ def nowe_wartosci():
 
 def ikony():
     pelny = kosz_pelny()
-    return [(KLASY + r"\Directory\DefaultIcon", "", 1, dodatek("folder.ico")), (KLASY + r"\Folder\DefaultIcon", "", 1, dodatek("folder.ico")),
-            (KOSZ, "", 2, dodatek("kosz_pelny.ico" if pelny else "kosz.ico") + ",0"), (KOSZ, "empty", 2, dodatek("kosz.ico") + ",0"), (KOSZ, "full", 2, dodatek("kosz_pelny.ico") + ",0"),
+    return [(KOSZ, "", 2, dodatek("kosz_pelny.ico" if pelny else "kosz.ico") + ",0"), (KOSZ, "empty", 2, dodatek("kosz.ico") + ",0"), (KOSZ, "full", 2, dodatek("kosz_pelny.ico") + ",0"),
             (KOMPUTER, "", 2, dodatek("komputer.ico") + ",0")]
 
 
@@ -140,15 +138,6 @@ def usun(klucz, nazwa):
             winreg.DeleteValue(k, nazwa)
     except OSError:
         pass
-    while klucz.startswith(KLASY + "\\"):     # pusty klucz moglby zaslonic systemowy, wiec znika razem z wartoscia
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, klucz) as k:
-                if any(winreg.QueryInfoKey(k)[:2]):
-                    return
-            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, klucz)
-        except OSError:
-            return
-        klucz = klucz.rpartition("\\")[0]
 
 
 def obecna_tapeta():

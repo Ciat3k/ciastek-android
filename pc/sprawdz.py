@@ -107,6 +107,8 @@ def fioletowe(t):
     wynik = []
     for linia in t.strip().splitlines():
         for k in linia.split(" | ")[1:]:
+            if k.strip() == "-":
+                continue
             r, g, b = (int(x) for x in k.split(",")) if k.count(",") == 2 else (0, 0, 0)
             wynik.append(b > g + 25 and b >= r)
     return wynik
