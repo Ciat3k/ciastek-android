@@ -45,6 +45,18 @@ final class Tekst {
 
     static String male(String s) { return s.toLowerCase(PL); }
 
+    /** Czy tytuł naprawdę występuje w tekście. Krótkie tytuły, jak "To", niczego nie dowodzą. */
+    static boolean jestTytul(String tytul, String tekst) {
+        String t = " " + golo(tytul) + " ", w = " " + golo(tekst) + " ";
+        if (t.trim().length() < 5) return false;
+        String zlepek = t.replace(" ", "");
+        return w.contains(t) || zlepek.length() >= 8 && w.contains(" " + zlepek + " ");      // hashtag, np. #foxterandmax
+    }
+
+    private static String golo(String s) {
+        return Normalizer.normalize(s.toLowerCase(PL).replace('ł', 'l'), Normalizer.Form.NFKD).replaceAll("\\p{M}", "").replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+    }
+
     private static Double liczbaSlowa(String s) {
         if (s.matches("\\d{1,6}")) return (double) Integer.parseInt(s);
         return LICZBY.get(s);

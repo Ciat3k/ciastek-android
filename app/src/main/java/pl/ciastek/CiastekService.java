@@ -746,6 +746,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     boolean przerwano() { return przerwano; }
     String bezEkranu() { return akcje.bezEkranu(); }
     String wikipedia(String h) { return akcje.wikipedia(h); }
+    String wikipedia(String h, String jezyk) { return akcje.wikipedia(h, jezyk); }
     void zaChwile(Runnable r, int ms) { h.postDelayed(r, ms); }
 
     String pytaj(List<String> modele, String instrukcja, String wiadomosc) throws Gemini.Blad { return pytaj(modele, 60000, instrukcja, wiadomosc); }
@@ -1058,7 +1059,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 + "dodaj do listy [rzecz]; co na liście; zapamiętaj [fakt]; zapamiętaj to miejsce jako [nazwa] (zapisuje, gdzie teraz jest, np. dom); nawiguj do [miejsce]; zadzwoń do [imię w mianowniku albo numer]; kliknij [napis]; "
                 + "wpisz [tekst]; wstecz; pulpit; przewiń w dół; przewiń w górę; zrób zdjęcie (aparatem); zesraj się (żart, gdy mówi zesraj się albo nie zesraj się); zrób selfie; przeczytaj to (czyta na głos cały tekst z ekranu); przeczytaj najważniejsze (skrót tekstu z ekranu); rozwiąż problem [pełna treść] (gdy prosi, żeby dobrze pomyśleć, albo zadanie jest wieloetapowe: matematyka, logika, planowanie, błąd w kodzie); narysuj [opis] (tworzy obrazek); zrób to samo, ale [zmiana] (poprawia ostatni obrazek); "
                 + "naucz się [pełny opis] (gdy prosi, żebyś się czegoś nauczył, albo ustala, co masz robić po jakichś słowach, np. jak powiem X to zrób Y); "
-                + "umiejętność [nazwa z listy nauczonych, gdy o nią prosi]; zmień umiejętność [nazwa]: [co zmienić]; zapomnij umiejętność [nazwa]; zrób ss (zrzut ekranu); co to za film (rozpoznaje film z ekranu); gdzie obejrzeć [tytuł]; porównaj ceny [produkt]; przeczytaj powiadomienia; "
+                + "umiejętność [nazwa z listy nauczonych, gdy o nią prosi]; zmień umiejętność [nazwa]: [co zmienić]; zapomnij umiejętność [nazwa]; zrób ss (zrzut ekranu); co to za film (rozpoznaje film z ekranu); zły film (gdy użytkownik mówi, że podany przez Ciebie tytuł filmu jest błędny); to film [tytuł] (gdy sam poda właściwy tytuł); gdzie obejrzeć [tytuł]; porównaj ceny [produkt]; przeczytaj powiadomienia; "
                 + "wyślij sms do [kto]: [treść]; popatrz przez aparat (mówi, co widać); tłumacz rozmowę na [język]; tryb jazdy; wyłącz tryb jazdy; gdzie jesteś (dzwoni, żeby znaleźć telefon); "
                 + "quiz; zgadnij liczbę; kamień papier nożyce; jak się czujesz; załóż [strój]; na komputerze [polecenie dla komputera użytkownika]; idź na komputer; zatańcz; podskocz; salto; pomachaj; pospaceruj; stój; pokaż się; schowaj się; idź spać (gdy każe Ci spać albo kończy rozmowę); wyłącz się (tylko wyłączenie Ciebie); "
                 + "zerknij na ekran (gdy chce, żebyś patrzył na jego ekran, ale o nic nie pyta); co jest na ekranie (gdy pyta o coś, co ma na ekranie); "
@@ -1160,6 +1161,17 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         String slysze = Tekst.wartosc(o, "slysze"), komenda = Tekst.wartosc(o, "komenda").replaceAll("[\\[\\]]", "").trim(), szukaj = Tekst.wartosc(o, "szukaj").trim();
         Dziennik.pisz("AI usłyszało: " + slysze + (komenda.isEmpty() ? "" : " | komenda: " + komenda));
         if (przerwano) return;
+        String sam = Tekst.male(slysze).replaceAll("[.,!?]", " ").replaceAll("\\s+", " ").trim();
+        String bezImienia = Tekst.poImieniu(sam, false);
+        if (bezImienia != null && !bezImienia.isEmpty()) sam = bezImienia;
+        if (!widzi && !sam.isEmpty() && sam.split(" ").length <= 6 && !sam.equals(Tekst.male(k)) && wypowiedz().isEmpty()) {
+            String w = akcje.wykonaj(sam, sam);                      // to, co AI poprawnie usłyszało, jest ważniejsze niż jego własny pomysł na komendę
+            if (w != Akcje.NIE_ZNAM) {
+                if (!w.isEmpty()) mow(w);
+                zapiszWymiane(slysze, "(zrobione)");
+                return;
+            }
+        }
         if (Tekst.spanie(slysze)) {                                  // lokalnie źle usłyszał, ale AI zrozumiało
             spij();
             return;

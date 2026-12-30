@@ -159,6 +159,7 @@ final class Umiejetnosci {
     static Umiejetnosc znajdz(List<Umiejetnosc> l, String k) {
         Matcher m = Pattern.compile("(?:(?:włącz|uruchom|zrób|użyj|odpal) )?umiejętno\\S+ (.+)").matcher(k);
         boolean wprost = m.matches();
+        if (!wprost && ZAJETE.contains(k)) return null;              // "idź spać" to zawsze sen, nawet gdy umiejętność brzmi podobnie
         String czego = wprost ? m.group(1) : k;
         Umiejetnosc naj = null;
         double ocena = wprost ? .75 : k.contains(" ") ? .82 : .9;

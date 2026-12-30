@@ -182,9 +182,11 @@ final class Akcje {
     }
 
     /** Skrócony tekst z sieci. Najpierw Wikipedia, a gdy nic nie ma, zwraca pusty napis. */
-    String wikipedia(String haslo) {
+    String wikipedia(String haslo) { return wikipedia(haslo, "pl"); }
+
+    String wikipedia(String haslo, String jezyk) {
         try {
-            JSONObject strony = pobierz("https://pl.wikipedia.org/w/api.php?action=query&format=json&generator=search"
+            JSONObject strony = pobierz("https://" + jezyk + ".wikipedia.org/w/api.php?action=query&format=json&generator=search"
                     + "&gsrlimit=3&prop=extracts&exintro=1&explaintext=1&exlimit=3&gsrsearch=" + url(haslo))
                     .optJSONObject("query");
             strony = strony == null ? null : strony.optJSONObject("pages");
