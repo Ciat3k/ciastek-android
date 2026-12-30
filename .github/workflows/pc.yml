@@ -20,9 +20,9 @@ jobs:
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory pc/paczka | Out-Null
           Copy-Item -Recurse $env:pythonLocation pc/paczka/python
-          Copy-Item pc/jarvis.py, pc/ciastek.py, pc/dodatki.py pc/paczka
+          Copy-Item pc/jarvis.py, pc/ciastek.py, pc/dodatki.py, pc/zycie.py, pc/widzety.py, pc/laczenie.py pc/paczka
           $py = "pc/paczka/python/python.exe"
-          & $py -m pip install --no-cache-dir --no-warn-script-location vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation
+          & $py -m pip install --no-cache-dir --no-warn-script-location vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
           if ($LASTEXITCODE) { exit 1 }
           Push-Location pc/paczka
           & python/python.exe -m piper.download_voices pl_PL-gosia-medium

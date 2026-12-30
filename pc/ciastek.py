@@ -246,7 +246,7 @@ class Rysownik:
             for strona in (-1, 1):
                 elipsa(SX + strona * 110, 182, 21, 32, KONTUR)
                 elipsa(SX + strona * 110, 182, 16, 27, (52, 178, 160))
-        if p["czapka"]:                     # czapka Mikolaja
+        if p["czapka"] and p["stroj"] not in ("korona", "impreza", "dynia"):      # czapka Mikolaja
             def wielokat(punkty, kolor):
                 rys.polygon([(x * s, y * s) for x, y in punkty], fill=kolor)
             wielokat([(124, 108), (150, 58), (196, 30), (262, 34), (306, 72), (272, 62), (262, 92)], KONTUR)
@@ -255,6 +255,53 @@ class Rysownik:
             linia([(128, 112), (190, 92), (262, 88)], 24, (252, 250, 246))
             elipsa(304, 76, 18, 18, KONTUR)
             elipsa(304, 76, 14, 14, (252, 250, 246))
+
+        def wielobok(punkty, kolor):
+            rys.polygon([(x * s, y * s) for x, y in punkty], fill=kolor)
+        stroj = p["stroj"]
+        if stroj == "muszka":
+            for k, kolor in ((4, KONTUR), (0, (139, 77, 255))):
+                for i in (-1, 1):
+                    wielobok([(SX, 284), (SX + i * (36 + k), 266 - k), (SX + i * (36 + k), 302 + k)], kolor)
+                elipsa(SX, 284, 9 + k, 10 + k, kolor)
+            elipsa(SX - 3, 281, 3, 3, (200, 170, 255))
+        elif stroj == "szalik":
+            for g, kolor in ((36, KONTUR), (27, (46, 140, 126))):
+                linia([(112, 262), (155, 283), (200, 289), (245, 283), (288, 262)], g, kolor)
+                linia([(250, 284), (264, 326)], g, kolor)
+            for x, y in ((140, 276), (182, 287), (226, 286), (266, 273)):
+                linia([(x - 3, y - 9), (x + 3, y + 9)], 7, (250, 226, 170))
+            linia([(251, 314), (273, 308)], 7, (250, 226, 170))
+        elif stroj == "ciemne":
+            linia([(110, 158), (290, 158)], 12, KONTUR)
+            for i in (-1, 1):
+                elipsa(SX + i * 36, 178, 36, 37, KONTUR)
+                elipsa(SX + i * 36, 178, 31, 32, (44, 40, 58))
+                linia([(SX + i * 36 - 17, 170), (SX + i * 36 - 5, 160)], 6, (150, 150, 180))
+        elif stroj == "korona":
+            wielobok([(134, 106), (124, 34), (164, 66), (200, 20), (236, 66), (276, 34), (266, 106)], KONTUR)
+            wielobok([(141, 98), (134, 50), (166, 77), (200, 34), (234, 77), (266, 50), (259, 98)], (250, 200, 66))
+            for x, y, kolor in ((160, 88, (224, 68, 74)), (200, 84, (90, 190, 240)), (240, 88, (224, 68, 74))):
+                elipsa(x, y, 9, 9, KONTUR)
+                elipsa(x, y, 6, 6, kolor)
+        elif stroj == "impreza":
+            wielobok([(142, 106), (208, 14), (262, 100)], KONTUR)
+            wielobok([(151, 100), (208, 26), (252, 95)], (255, 94, 150))
+            for x, y, kolor in ((186, 82, (255, 226, 90)), (216, 62, (110, 220, 250)), (222, 88, (255, 226, 90)), (205, 46, (190, 130, 255))):
+                elipsa(x, y, 8, 8, kolor)
+            for g, kolor in ((22, KONTUR), (14, (255, 250, 240))):
+                linia([(142, 106), (200, 100), (262, 100)], g, kolor)
+            for r, kolor in ((15, KONTUR), (11, (255, 226, 90))):
+                elipsa(208, 20, r, r, kolor)
+        elif stroj == "dynia":
+            for i, rx in ((-1, 26), (1, 26), (0, 24)):
+                elipsa(SX + i * 28, 72, rx + 4, 36, KONTUR)
+                elipsa(SX + i * 28, 72, rx, 32, (240, 134, 40) if i else (252, 156, 56))
+            linia([(200, 42), (208, 24)], 15, KONTUR)
+            linia([(200, 42), (208, 24)], 8, (96, 150, 70))
+            for i in (-1, 1):
+                wielobok([(SX + i * 18 - 9, 72), (SX + i * 18 + 9, 72), (SX + i * 18, 58)], KONTUR)
+            linia([(178, 84), (190, 92), (200, 85), (210, 92), (222, 84)], 5, KONTUR)
 
         # Dodatki nad glowa
         if p["kropki"] is not None:
@@ -320,6 +367,7 @@ class Animator:
         dzis = datetime.date.today()
         self.czapka = (dzis.month, dzis.day) >= (12, 6) or (dzis.month, dzis.day) <= (1, 6)
         self.sluchawki = self.pedzel = False
+        self.stroj = ""
         self.idzie = 0                      # -1 w lewo, 1 w prawo
 
     def polecenie(self, co, teraz):
@@ -328,6 +376,8 @@ class Animator:
             self.ruch, self.start = co, teraz
         elif co in ("maluj", "niemaluj"):
             self.pedzel = co == "maluj"
+        elif co.startswith("stroj "):
+            self.stroj = "" if co == "stroj brak" else co[6:]
         elif co in ("czapka", "bezczapki"):
             self.czapka = co == "czapka"
         elif co in ("sluchawki", "bezsluchawek"):
@@ -369,7 +419,7 @@ class Animator:
         p = dict(usta=0, powieki=0, oczy="", patrzy=(0, 0), brwi=0, kat=0,
                  sx=1 - .008 * oddech, sy=1 + .012 * oddech, reka_l=-48 + 3 * oddech,
                  reka_p=-48 + 3 * oddech, noga_l=0, noga_p=0, kropki=None, zzz=None, mina="",
-                 okulary=self.okulary, czas=t,
+                 okulary=self.okulary, stroj=self.stroj, czas=t,
                  czapka=self.czapka, sluchawki=self.sluchawki, kupa=0, pedzel=self.pedzel and not self.spi)
         w_gore = 0
 
@@ -593,7 +643,7 @@ class Okno:
         self.rog = None                     # wlasne miejsce, jesli ktos go przeciagnie
         self.powieksz, self.cel, self.ukryty = 0.0, 0.0, False
         self.spacer, self.odejscie, self.nastepny_spacer = False, 0.0, time.time() + 240
-        self.mysz, self.mysz_do = None, 0
+        self.mysz, self.mysz_do, self.wychodzi = None, 0, False
         wczytaj_ustawienia()
         self.rysownik, self.animator = Rysownik(), Animator(time.time())
         self.ostatnio, self.klatka_nr = time.time(), 0
@@ -659,10 +709,14 @@ class Okno:
             self.cel = 0.0
         elif co == "spacer":
             self.spacer, self.animator.idzie, self.animator.spi = True, -1, False
+        elif co == "wyjdz":                 # idzie za krawedz ekranu, bo przechodzi na telefon
+            self.wychodzi, self.spacer, self.animator.idzie, self.animator.spi = True, False, 1, False
         elif co == "zniknij":
             self.ukryty = True
             self.okno.geometry(POZA_EKRANEM)
-        if co in ("wroc", "duzy") and self.ukryty:
+        if co in ("wroc", "duzy", "obudz") and (self.ukryty or self.wychodzi):
+            if self.wychodzi:
+                self.wychodzi, self.odejscie, self.animator.idzie = False, 0.0, 0
             self.ukryty = False
         self.animator.polecenie("pomachaj" if co == "wroc" else co, t)
 
@@ -702,6 +756,12 @@ class Okno:
             self.nastepny_spacer = t + random.uniform(200, 420)
             if not (a.zajety() or a.spi or a.slucha or self.cel or self.ukryty):
                 self.spacer, a.idzie = True, -1
+        if self.wychodzi and not self.ukryty:
+            self.cel, a.idzie = 0.0, 1
+            self.odejscie -= krok * .7 * self.wys * .3
+            if self.odejscie < -(self.wys * MALY + 40):
+                self.ukryty, a.idzie = True, 0
+                self.okno.geometry(POZA_EKRANEM)
         if self.spacer:
             self.odejscie = max(0, self.odejscie - a.idzie * krok * .7 * self.wys * .16)
             if self.odejscie > .55 * (self.prawo - self.lewo):
@@ -763,6 +823,14 @@ POLA_PANELU = [
     ("DUZY", "Wielkość na środku (% ekranu)", "suwak_czesc", (30, 90, 5), .60),
     ("DYMEK", "Pokazuje dymek z tekstem", "tak_nie", None, True),
     ("SPACER", "Czasem sam spaceruje po dole ekranu", "tak_nie", None, False),
+    ("Życie i widżety",),
+    ("ZAGADUJE", "Sam zagaduje", "lista", {"wcale": "Wcale", "rzadko": "Rzadko, do 2 razy dziennie", "czesciej": "Częściej, do 5 razy dziennie"}, "rzadko"),
+    ("ZAGADUJE_GLOSEM", "Zagaduje na głos, a nie tylko dymkiem", "tak_nie", None, False),
+    ("LIMIT_GRANIA", "Przypomnij o przerwie po (min grania, 0 = nigdy)", "suwak", (0, 300, 15), 0),
+    ("WIDZET_ZEGAR", "Widżet: zegar i pogoda", "tak_nie", None, False),
+    ("WIDZET_MUZYKA", "Widżet: muzyka", "tak_nie", None, False),
+    ("WIDZET_LISTA", "Widżet: lista", "tak_nie", None, False),
+    ("WIDZET_KOMPUTER", "Widżet: stan komputera", "tak_nie", None, False),
     ("Karta graficzna",),
     ("KARTA", "Ciastek może używać karty graficznej", "tak_nie", None, True),
     ("KARTA_TRYB", "Jak mocno", "lista", {"oszczednie": "Oszczędnie", "normalnie": "Normalnie", "maksa": "Na maksa"}, "normalnie"),
@@ -773,6 +841,8 @@ POLA_PANELU = [
     ("KARTA_TEMP", "Najwyższa temperatura (°C)", "suwak", (60, 90, 1), 80),
     ("KARTA_ZWOLNIJ", "Zwolnij pamięć karty po (min)", "suwak", (1, 60, 1), 5),
     ("Prywatność i komputer",),
+    ("POWIADOMIENIA_NA_TELEFON", "Wysyła na połączony telefon to, co mówi sam z siebie", "tak_nie", None, True),
+    ("OSTRZEGA_DYSK", "Ostrzega, gdy kończy się miejsce na dysku", "tak_nie", None, True),
     ("KOPIE_PROJEKTOW", "Kopie projektów z Blendera i Roblox Studio", "tak_nie", None, True),
     ("WYSYLAJ_NAGRANIE", "Gemini słucha nagrania (lepiej rozumie)", "tak_nie", None, True),
     ("PAMIEC_ROZMOW", "Zapisuje krótkie streszczenia rozmów", "tak_nie", None, True),
@@ -890,6 +960,23 @@ def pole_karty(ramka):
         ramka.after(3000, odswiez)
     odswiez()
     return 2
+
+
+def okno_kodu(kod):
+    import tkinter as tk
+    from tkinter import ttk
+    okno = tk.Tk()
+    okno.title("Połącz z telefonem")
+    okno.attributes("-topmost", True)
+    okno.resizable(False, False)
+    r = ttk.Frame(okno, padding=24)
+    r.grid()
+    ttk.Label(r, text="W Ciastku na telefonie otwórz „Połączenie z komputerem” i wpisz:").grid(row=0, column=0)
+    ttk.Label(r, text=kod, font=("Consolas", 30, "bold")).grid(row=1, column=0, pady=14)
+    ttk.Label(r, text="Telefon i komputer muszą być w tym samym Wi-Fi. Gdy Windows zapyta o zaporę, zezwól na sieci prywatne.\n"
+                      "Kto zna ten kod, może sterować tym komputerem w Twojej sieci, więc nikomu go nie podawaj.", justify="center").grid(row=2, column=0)
+    ttk.Button(r, text="Gotowe", command=okno.destroy).grid(row=3, column=0, pady=(16, 0))
+    okno.mainloop()
 
 
 def pierwszy_raz():
@@ -1032,6 +1119,9 @@ def demo(kolejka):
 
 
 if __name__ == "__main__":
+    if "--kod" in sys.argv:
+        okno_kodu(sys.argv[-1])
+        sys.exit()
     if "--pierwszy" in sys.argv:
         pierwszy_raz()
         sys.exit()

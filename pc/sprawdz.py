@@ -30,6 +30,36 @@ for co in ("--panel", "--pisz", "--pierwszy", "--demo"):
     blad = p.stderr.read().decode("utf-8", "replace")
     print(co, "dziala" if zyje else "PADLO", blad[-800:])
     assert zyje and "Traceback" not in blad
-for smiec in ("karta.json", "ustawienia.json", "tozsamosc.json", "napisane.txt"):
+import os
+from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as M
+import asyncio
+
+
+async def sesja():
+    return (await M.request_async()).get_current_session()
+print("Muzyka: sesja", asyncio.run(sesja()))
+(FOLDER / "ustawienia.json").write_text(json.dumps({"WIDZET_ZEGAR": True, "WIDZET_MUZYKA": True, "WIDZET_LISTA": True, "WIDZET_KOMPUTER": True}), encoding="utf-8")
+(FOLDER / "lista.txt").write_text("mleko\nchleb\n", encoding="utf-8")
+p = subprocess.Popen([sys.executable, str(FOLDER / "widzety.py"), str(os.getpid())], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+time.sleep(6)
+zyje = p.poll() is None
+p.kill()
+blad = p.stderr.read().decode("utf-8", "replace")
+print("widzety", "dzialaja" if zyje else "PADLY", blad[-800:])
+assert zyje and "Traceback" not in blad
+import laczenie  # noqa: E402
+import socket  # noqa: E402
+import struct  # noqa: E402
+kod = laczenie.nowy_kod()
+most, k = laczenie.Most(kod, lambda d: {"echo": d["x"]}), laczenie.klucze(kod)
+ramka = laczenie.zamknij(k, "do-pc", {"x": "ż", "czas": time.time() * 1000})
+with socket.create_connection(("127.0.0.1", laczenie.PORT)) as g:
+    g.sendall(struct.pack(">I", len(ramka)) + ramka)
+    assert laczenie.otworz(k, "do-tel", laczenie.czytaj_ramke(g), ramka[:16]) == {"echo": "ż"}
+most.zamknij()
+print("most dziala, mac:", bool(laczenie.adres_mac()))
+jarvis.pilnuj_grania() if jarvis.karta else None
+print(jarvis.lokalna_komenda("jak się czujesz"))
+for smiec in ("karta.json", "ustawienia.json", "tozsamosc.json", "napisane.txt", "lista.txt", "zycie.json", "czas_gier.json", "widzety_miejsca.json"):
     (FOLDER / smiec).unlink(missing_ok=True)
 print("OK")

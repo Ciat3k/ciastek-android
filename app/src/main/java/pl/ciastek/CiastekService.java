@@ -649,7 +649,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     // ----- czyj to głos -----
 
     private static final java.util.regex.Pattern WAZNE = java.util.regex.Pattern.compile(
-            "\\b(zadzwoń|dzwoń|zadzwonić|wyślij|usuń|skasuj|wyczyść|zapomnij|zresetuj|kup|słuchaj wszystkich|reaguj|głosu?|co o mnie)\\b|rozmawiali|dziennicz");
+            "\\b(zadzwoń|dzwoń|zadzwonić|wyślij|usuń|skasuj|wyczyść|zapomnij|zresetuj|kup|słuchaj wszystkich|reaguj|głosu?|co o mnie|komputer|kompa|peceta|kompie|komputerze)\\b|rozmawiali|dziennicz");
 
     /** Czy ma posłuchać tego głosu. W trybie próbnym zawsze tak, ale zapisuje, co by zrobił. */
     private boolean wpuszczony(String k, byte[] wav) {
