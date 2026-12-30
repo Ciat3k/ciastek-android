@@ -381,7 +381,7 @@ def zwolnij_ollame():
 
 KOPIE = DUZE / "kopie"
 ROZSZERZENIA = {".blend", ".rbxl", ".rbxlx"}
-POMIN = {"modele", "poprzednia_wersja", "node_modules", "appdata", "kopie", ".git", "$recycle.bin", "windows"}
+POMIN = {"modele", "motyw", "poprzednia_wersja", "node_modules", "appdata", "kopie", ".git", "$recycle.bin", "windows"}
 
 
 def foldery_projektow():

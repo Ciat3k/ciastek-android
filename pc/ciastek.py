@@ -832,6 +832,8 @@ POLA_PANELU = [
     ("WIDZET_LISTA", "Na pulpicie: lista", "tak_nie", None, False),
     ("WIDZET_KOMPUTER", "Na pulpicie: stan komputera", "tak_nie", None, False),
     ("WIDZET_ROZMIAR", "Wielkość widżetów (%)", "suwak", (70, 150, 5), 100),
+    ("MOTYW", "Wygląd Windowsa", "lista", {"": "Mój własny, nie ruszaj", "auto": "Ciastka, sam zmienia się na święta", "zwykly": "Ciastka, zawsze zwykły", "swieta": "Świąteczny",
+                                                "sylwester": "Sylwestrowy", "halloween": "Halloween", "urodziny": "Urodzinowy"}, ""),
     ("Karta graficzna",),
     ("KARTA", "Ciastek może używać karty graficznej", "tak_nie", None, True),
     ("KARTA_TRYB", "Jak mocno", "lista", {"oszczednie": "Oszczędnie", "normalnie": "Normalnie", "maksa": "Na maksa"}, "normalnie"),

@@ -63,19 +63,64 @@ public final class EkranService extends AccessibilityService {
         for (int i = 0; i < w.getChildCount(); i++) zbieraj(w.getChild(i), l, glebokosc + 1);
     }
 
-    /** Otwiera komentarze pod filmikiem (TikTok, Reels, Shorts), zwraca napisy z nich i je zamyka. "" = nie ma takiego przycisku. */
-    String komentarze() {
-        for (Element e : elementy()) {
-            if (e.nazwa.length() > 90 || !e.nazwa.toLowerCase(Tekst.PL).matches("(?s).*(komentarz|comment).*")) continue;
-            String przed = napisy();
-            if (!kliknij(e)) continue;
-            android.os.SystemClock.sleep(2600);
-            String po = napisy();
-            if (po.equals(przed)) continue;
-            performGlobalAction(GLOBAL_ACTION_BACK);
-            return po;
+    /** Komentarze spod filmiku: napisy i zdjęcia, bo nie każda aplikacja oddaje ich treść jako tekst. */
+    static final class Komentarze {
+        final java.util.LinkedHashSet<String> linie = new java.util.LinkedHashSet<>();
+        final List<byte[]> zdjecia = new ArrayList<>();
+        String tekst() { return String.join("\n", linie); }
+    }
+
+    private int odpowiedzi() {
+        int n = 0;
+        for (Element e : elementy()) if (e.nazwa.toLowerCase(Tekst.PL).matches("odpowiedz|reply|(zobacz|wyświetl|pokaż|view) .*(odpowiedzi|odpowiedź|replies|reply).*")) n++;
+        return n;
+    }
+
+    /** Otwiera komentarze (TikTok, Reels, Shorts), przewija je, czyta i zamyka. null = nie ma takiego przycisku. */
+    Komentarze komentarze(int ekrany) {
+        boolean byly = odpowiedzi() > 1;                             // użytkownik sam je otworzył
+        if (!byly) {
+            Element naj = null;
+            int ocena = 0;
+            for (Element e : elementy()) {
+                String n = e.nazwa.toLowerCase(Tekst.PL);
+                if (n.length() > 90 || !n.matches("(?s).*(komentarz|comment).*")) continue;
+                int o = (n.matches("(?s).*(\\d|czytaj|read|zobacz|view|wyświetl).*") ? 3 : 1)      // ikona z liczbą, a nie pole "Dodaj komentarz", bo ono otwiera klawiaturę
+                        + (e.gdzie.exactCenterX() > getResources().getDisplayMetrics().widthPixels * .75 ? 2 : 0);
+                if (e.wezel.isEditable() || n.matches("(dodaj|napisz|add|leave).*") && !n.matches(".*\\d.*")) o = 1;
+                if (o > ocena) {
+                    ocena = o;
+                    naj = e;
+                }
+            }
+            if (naj == null || !kliknij(naj)) return null;
+            for (int i = 0; i < 10 && odpowiedzi() < 2; i++) android.os.SystemClock.sleep(500);
+            android.os.SystemClock.sleep(700);
         }
-        return "";
+        Komentarze k = new Komentarze();
+        for (int i = 0; i < ekrany; i++) {
+            int przed = k.linie.size();
+            for (Element e : elementy()) {
+                String n = e.nazwa.replace('\n', ' ').trim();
+                if (n.length() > 2 && n.length() < 600 && !n.toLowerCase(Tekst.PL).matches("odpowiedz|reply|lubię to.*|polub.*|zdjęcie profilowe.*|\\d+.{0,12}")) k.linie.add(n);
+            }
+            byte[] b = zdjecie();
+            if (b != null) k.zdjecia.add(b);
+            if (i == ekrany - 1 || i > 0 && k.linie.size() == przed && odpowiedzi() > 0) break;
+            int w = getResources().getDisplayMetrics().widthPixels, h = getResources().getDisplayMetrics().heightPixels;
+            Path p = new Path();
+            p.moveTo(w * .45f, h * .82f);
+            p.lineTo(w * .45f, h * .50f);
+            dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, 420)).build(), null, null);
+            android.os.SystemClock.sleep(1300);
+        }
+        Dziennik.pisz("Komentarze: " + k.linie.size() + " napisów, " + k.zdjecia.size() + " zdjęć" + (byly ? ", były otwarte" : ""));
+        if (!byly) {
+            performGlobalAction(GLOBAL_ACTION_BACK);
+            android.os.SystemClock.sleep(600);
+            if (odpowiedzi() > 1) performGlobalAction(GLOBAL_ACTION_BACK);       // pierwsze cofnięcie schowało tylko klawiaturę
+        }
+        return k;
     }
 
     /** Akapity widoczne teraz na ekranie, bez przycisków i menu. */

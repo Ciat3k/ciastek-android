@@ -54,6 +54,29 @@ p.kill()
 blad = p.stderr.read().decode("utf-8", "replace")
 print("widzety", "dzialaja" if zyje else "PADLY", blad[-800:])
 assert zyje and "Traceback" not in blad
+import motyw  # noqa: E402
+import winreg  # noqa: E402
+def stan():
+    return [motyw.obecna_tapeta()] + [motyw.czytaj(k, n) for k, n, _, _ in motyw.nowe_wartosci()]
+def pasek():
+    o = ImageGrab.grab().convert("RGB")
+    return o.getpixel((o.width // 2, o.height - 8)), o.getpixel((o.width // 2, o.height // 3))
+stare = stan()
+print("motyw przed:", stare[0], pasek())
+for co in ("sylwester", "zwykly"):          # drugi raz nie moze zapamietac motywu jako starego wygladu
+    w = subprocess.run([sys.executable, str(FOLDER / "motyw.py"), co], capture_output=True, timeout=180)
+    assert not w.returncode, w.stderr.decode("utf-8", "replace")[-1500:]
+time.sleep(4)
+print("motyw wlaczony:", motyw.obecna_tapeta(), pasek(), [n for (k, n, t, v) in motyw.nowe_wartosci() if motyw.czytaj(k, n) != [t, v.hex() if isinstance(v, bytes) else v]])
+assert "zwykly_" in motyw.obecna_tapeta()
+w = subprocess.run([sys.executable, str(FOLDER / "motyw.py"), "wylacz"], capture_output=True, timeout=180)
+assert not w.returncode, w.stderr.decode("utf-8", "replace")[-1500:]
+time.sleep(3)
+roznice = [(a, b) for a, b in zip(stare, stan()) if a != b]
+print("motyw przywrocony, roznice:", roznice, pasek())
+assert not roznice
+import shutil  # noqa: E402
+shutil.rmtree(FOLDER / "motyw")
 import laczenie  # noqa: E402
 import socket  # noqa: E402
 import struct  # noqa: E402
