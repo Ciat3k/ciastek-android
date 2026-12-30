@@ -9,7 +9,7 @@ final class Animator {
     static final class Poza {
         double usta, powieki, patrzyX, patrzyY, brwi, kat, sx = 1, sy = 1, rekaL, rekaP, nogaL, nogaP, wGore, kupa;
         double czas;
-        boolean radosne, spi, mysli, okulary, czapka, sluchawki;
+        boolean radosne, spi, mysli, okulary, czapka, sluchawki, pedzel;
         String mina = "";
     }
 
@@ -29,6 +29,7 @@ final class Animator {
     private double start, minaDo, mruga, zmianaWzroku, zamknieteDo, nuda, wzrokX, wzrokY, celX, celY;
     /** -1 = idzie w lewo, 1 = w prawo, 0 = stoi. */
     volatile int idzie;
+    boolean pedzel;
     boolean mowi, slucha, mysli, spi, okulary, czapka, sluchawki;
 
     Animator(double t) {
@@ -55,6 +56,8 @@ final class Animator {
             case "patrz": okulary = true; break;
             case "niepatrz": if (okulary) zamknieteDo = t + 3; okulary = false; break;
             case "zdejmij": okulary = false; break;
+            case "maluj": pedzel = true; break;
+            case "niemaluj": pedzel = false; break;
             case "czapka": czapka = true; break;
             case "bezczapki": czapka = false; break;
             case "sluchawki": sluchawki = true; break;
@@ -126,6 +129,13 @@ final class Animator {
             p.rekaP = -45 - 28 * r;
             p.kat = -6 * idzie + 3 * r;
             p.brwi = 2;
+        }
+        if (pedzel && !spi) {
+            p.pedzel = true;
+            p.mysli = false;
+            p.rekaP = 35 + 28 * Math.sin(t * 5);
+            p.patrzyX = .8;
+            p.patrzyY = -.2 - .4 * Math.sin(t * 5);
         }
         if (t > minaDo) mina = "";
         if (!mina.isEmpty() && !spi && !mysli) {

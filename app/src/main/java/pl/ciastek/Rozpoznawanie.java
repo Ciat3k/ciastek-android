@@ -34,6 +34,7 @@ final class Rozpoznawanie {
     Rozpoznawanie(Context c) { this.c = c; }
 
     /** Tekst z nagrania WAV 16 kHz albo "", gdy się nie udało. */
+    /** vosk = co usłyszał mały model, albo null, gdy nic (wtedy nie ma z czym porównać). */
     String popraw(byte[] wav, String vosk) {
         if (Build.VERSION.SDK_INT < 33 || wav == null || wav.length < 6000) return "";
         if (sposob >= 2) {
@@ -42,7 +43,7 @@ final class Rozpoznawanie {
         }
         long start = SystemClock.elapsedRealtime();
         String t = zapytaj(wav, sposob == 1);
-        if (!t.isEmpty() && Tekst.toSamo(vosk, t)) {
+        if (!t.isEmpty() && (vosk == null || Tekst.toSamo(vosk, t))) {
             bledy = 0;
             Dziennik.pisz("Dokładniej: " + t + " (" + (SystemClock.elapsedRealtime() - start) + " ms)");
             return t;

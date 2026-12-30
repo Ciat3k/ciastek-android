@@ -46,6 +46,11 @@ final class Akcje {
         String wylacz(boolean calkiem);
         String spojrz(String pytanie) throws Gemini.Blad;
         boolean oczyOtwarte();
+        /** Czy jest zaczęte czytanie, do którego można wrócić. */
+        boolean czytal();
+        String czytaj(String jak) throws Gemini.Blad;
+        String rozwiaz(String problem) throws Gemini.Blad;
+        String narysuj(String opis, boolean zmiana) throws Gemini.Blad;
     }
 
     /** Zwracane, gdy Ciastek nie zna komendy. */
@@ -219,9 +224,26 @@ final class Akcje {
                     ? "Jasne, z przyjemnością!" : ch.equals("szalony") ? "Juhuu! Czekolada w mózgu, startujemy!" : "Dobra, wracam do normalności";
         }
         if (k.matches("(co|w czym) .*(umiesz|potrafisz|pomóc|możesz (dla mnie )?zrobić).*|pomoc|jakie (masz|znasz) (funkcje|komendy).*"))
-            return "Otwieram aplikacje, dzwonię, szukam w internecie i na YouTube, ustawiam minutnik, budzik i głośność, włączam latarkę, "
+            return "Czytam na głos, rozwiązuję trudne problemy, rysuję obrazki, otwieram aplikacje, dzwonię, szukam w internecie i na YouTube, ustawiam minutnik, budzik i głośność, włączam latarkę, "
                     + "zapisuję notatki i listy, sprawdzam pogodę, a gdy pozwolisz, patrzę na ekran i klikam. I tańczę!";
 
+        String czyta = Tekst.czytanie(k);
+        if (czyta != null && (!czyta.matches("dalej|powtorz") || ciastek.czytal())) {
+            if (czyta.matches("czytaj|odnowa|najwazniejsze") && ekran() == null) return bezEkranu();
+            return ciastek.czytaj(czyta);
+        }
+        String problem = Tekst.problem(oryg);
+        if (problem != null) return ciastek.rozwiaz(problem);
+        String[] rysunek = Tekst.obrazek(oryg, !u.p.getString("obrazek_prompt", "").isEmpty());
+        if (rysunek != null) return ciastek.narysuj(rysunek[0], !rysunek[1].isEmpty());
+        if (k.matches("pokaż (mi )?(ostatnie |to )?(rozwiązanie|wynik|ostatni wynik)")) {
+            start(new Intent(c, WynikActivity.class));
+            return "Proszę";
+        }
+        if (k.matches("pokaż (mi )?(ostatni |ten )?(obrazek|rysunek)")) {
+            start(new Intent(c, WynikActivity.class).putExtra("obraz", true));
+            return "Proszę";
+        }
         String foto = Tekst.zdjecie(k);
         if ("ss".equals(foto)) return zrzut();
         if (foto != null) return zdjecie(foto.equals("selfie"), Tekst.czas(k).sekundy);

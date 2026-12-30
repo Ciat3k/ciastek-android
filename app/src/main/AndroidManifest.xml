@@ -44,6 +44,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".WynikActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity="" />
         <service
             android:name=".CiastekService"
             android:exported="false"

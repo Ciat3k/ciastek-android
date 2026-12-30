@@ -297,6 +297,51 @@ final class Tekst {
                 || t.matches("(.* )?(zrób|walnij|strzel) (sobie )?(kupę|kupkę|klocka|kloca)( .*)?");
     }
 
+    /** Czytanie na głos: "czytaj", "najwazniejsze", "dalej", "powtorz", "odnowa", "szybciej", "wolniej" albo null. */
+    static String czytanie(String k) {
+        String t = male(k).replaceAll("[,.!?]", " ").replaceAll("\\s+", " ").trim();
+        if (t.matches("(czytaj |czytać )?(dalej|kontynuuj|wznów|wznów czytanie)( czytanie| czytać)?|kontynuuj czytanie")) return "dalej";
+        if (t.matches("(powtórz|czytaj jeszcze raz|cofnij czytanie)( to| ostatnie| ostatnie zdanie| zdanie)?")) return "powtorz";
+        if (t.matches("(czytaj|przeczytaj)( to)? od (nowa|początku)")) return "odnowa";
+        if (t.matches("(czytaj |mów )?(trochę )?(szybciej|wolniej)")) return t.contains("szybciej") ? "szybciej" : "wolniej";
+        if (t.matches(".*(notat|list[ęay]|zakup|pamięta|powiadomie|sms|wiadomoś).*")) return null;
+        if (t.matches("(przeczytaj|czytaj|powiedz|daj)( mi)?( to)?( tylko)? (najważniejsze|skrót|w skrócie|streszczenie).*|(streść|streszcz|skróć)( mi)?( to| ekran| artykuł| ten| tę| stronę| tekst)?( .{0,20})?"))
+            return "najwazniejsze";
+        return t.matches("((możesz|możesz mi|proszę|weź) )?(przeczytaj|przeczytać|czytaj|poczytaj|czytać)( mi)?( to| ten| tę| tą| ta| cały| całą| całość| wszystko| ekran| z ekranu| na głos| tekst| artykuł| stronę| post| co jest na ekranie| proszę| teraz)*")
+                ? "czytaj" : null;
+    }
+
+    /** Słowa sterujące w trakcie czytania: "stop", "pauza", "dalej", "powtórz", "szybciej", "wolniej" albo null. */
+    static String sterowanie(String t) {
+        for (String s : t.split("\\s+")) {
+            if (s.matches("stop|przestań|wystarczy|cicho|stój")) return s;
+            if (s.matches("pauza|powtórz|szybciej|wolniej")) return s;
+        }
+        return null;
+    }
+
+    /** "pomyśl dobrze: ..." i "rozwiąż ..." -> sama treść. null = zwykła rozmowa. */
+    static String problem(String oryg) {
+        Matcher m = Pattern.compile("(?iu)(?:(?:hej|no|dobra|weź|proszę|możesz) )*(?:pomyśl(?: teraz)? (?:dobrze|porządnie|mocno|dokładnie|głęboko|nad)|przemyśl(?: dobrze| dokładnie)?|"
+                + "zastanów się (?:dobrze|porządnie|dokładnie|mocno)|rozkmiń|rozwiąż|rozwiązać|rozwiąż mi)(?: mi| to| jak| nad)?[\\s:,]*(.*)").matcher(oryg.trim());
+        if (!m.matches()) return null;
+        String co = m.group(1).replaceFirst("(?iu)^(?:taki |ten |złożony |trudny )*(?:problem|zadanie)[\\s:,]+(?=\\S)", "").trim();
+        return co;
+    }
+
+    /** {opis, "zmiana" albo ""} dla "narysuj ..." i "zrób to samo, ale ...". null = nie chodzi o obrazek. */
+    static String[] obrazek(String oryg, boolean jestPoprzedni) {
+        String t = oryg.trim();
+        Matcher m = Pattern.compile("(?iu)(?:(?:hej|no|dobra|weź|proszę|możesz|a teraz|teraz) )*(?:(?:narysuj|namaluj|narysować|namalować|naszkicuj)(?: mi)?(?: obrazek| obraz| rysunek)?"
+                + "|(?:wygeneruj|stwórz|zrób|generuj|wygenerować|stworzyć|przygotuj)(?: mi)?(?: jakiś| jakąś| ładny| fajny)? (?:obrazek|obraz|rysunek|grafikę|ilustrację|tapetę))"
+                + "(?: z| ze| jak| przedstawiający| na którym jest)?[\\s:,]+(.+)").matcher(t);
+        if (m.matches()) return new String[]{m.group(1).trim(), ""};
+        if (!jestPoprzedni) return null;
+        m = Pattern.compile("(?iu)(?:(?:zrób|narysuj|namaluj) to samo[\\s,]*(?:ale|tylko|tylko że)?|(?:zmień|popraw|przerób) (?:ten |ostatni )?(?:obrazek|obraz|rysunek)[\\s,]*(?:tak żeby|żeby|na)?|"
+                + "narysuj (?:go|ją|to) (?:jeszcze raz|inaczej))[\\s:,]*(.*)").matcher(t);
+        return m.matches() ? new String[]{m.group(1).trim().isEmpty() ? "inna wersja tego samego" : m.group(1).trim(), "zmiana"} : null;
+    }
+
     /** Co Ciastek ma zrobić. "" = samo imię albo powitanie, null = to nie do niego. */
     static String komenda(String t, boolean rozmowa, boolean spi) {
         String k = poImieniu(t, rozmowa), cale = male(t).trim();

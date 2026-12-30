@@ -63,6 +63,46 @@ public final class EkranService extends AccessibilityService {
         for (int i = 0; i < w.getChildCount(); i++) zbieraj(w.getChild(i), l, glebokosc + 1);
     }
 
+    /** Akapity widoczne teraz na ekranie, bez przycisków i menu. */
+    List<String> akapity() {
+        List<Czytanie.Kawalek> l = new ArrayList<>();
+        AccessibilityNodeInfo korzen = getRootInActiveWindow();
+        if (korzen != null) teksty(korzen, l, 0);
+        return Czytanie.akapity(l);
+    }
+
+    private void teksty(AccessibilityNodeInfo w, List<Czytanie.Kawalek> l, int glebokosc) {
+        if (w == null || glebokosc > 50 || l.size() > 800 || !w.isVisibleToUser() || w.isPassword() || w.isEditable()) return;
+        int przed = l.size();
+        for (int i = 0; i < w.getChildCount(); i++) teksty(w.getChild(i), l, glebokosc + 1);
+        CharSequence t = w.getText();
+        if (l.size() > przed || t == null || t.toString().trim().isEmpty()) return;      // tekst mają już dzieci
+        Rect r = new Rect();
+        w.getBoundsInScreen(r);
+        if (r.width() < 5 || r.height() < 5) return;
+        boolean klika = w.isClickable() || (w.getParent() != null && w.getParent().isClickable() && w.getParent().getChildCount() < 3);
+        l.add(new Czytanie.Kawalek(t.toString().trim(), r.top, r.bottom, klika));
+    }
+
+    /** Przewija to, co na ekranie największe. */
+    void dalszaStrona() {
+        AccessibilityNodeInfo korzen = getRootInActiveWindow(), naj = null;
+        if (korzen == null) return;
+        List<AccessibilityNodeInfo> l = new ArrayList<>();
+        wszystkie(korzen, l, 0);
+        long pole = 0;
+        for (AccessibilityNodeInfo w : l) {
+            if (!w.isScrollable()) continue;
+            Rect r = new Rect();
+            w.getBoundsInScreen(r);
+            if (r.height() > r.width() / 3 && (long) r.width() * r.height() > pole) {
+                pole = (long) r.width() * r.height();
+                naj = w;
+            }
+        }
+        if (naj == null || !naj.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) przewin(true);
+    }
+
     /** Napisy z ekranu. Przydają się, gdy telefon nie pozwala zrobić zdjęcia. */
     String napisy() {
         StringBuilder b = new StringBuilder();

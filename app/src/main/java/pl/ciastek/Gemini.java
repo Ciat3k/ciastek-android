@@ -71,6 +71,12 @@ final class Gemini {
     /** Pyta modele po kolei i zwraca cały tekst odpowiedzi. */
     String pytaj(List<String> modele, String instrukcja, List<String> wiadomosci, String schemat, int limitMs,
                  Kawalek kawalek) throws Blad {
+        return pytaj(modele, instrukcja, wiadomosci, schemat, limitMs, kawalek, "LOW", true, "");
+    }
+
+    /** poziom = jak mocno ma myśleć, json = czy odpowiedź ma być obiektem, narzedzia = np. liczenie kodem. */
+    String pytaj(List<String> modele, String instrukcja, List<String> wiadomosci, String schemat, int limitMs,
+                 Kawalek kawalek, String poziom, boolean json, String narzedzia) throws Blad {
         przerwane = false;
         if (klucz.isEmpty()) throw new Blad("Nie mam klucza Gemini. Wpisz go w aplikacji");
         String ostatni = "AI teraz nie działa, spróbuj za chwilę";
@@ -83,12 +89,13 @@ final class Gemini {
                 try {
                     boolean lekki = model.contains("lite");
                     String cialo = "{\"system_instruction\":{\"parts\":[{\"text\":" + Tekst.json(instrukcja) + "}]},\"contents\":["
-                            + String.join(",", wiadomosci) + "],\"generationConfig\":{\"responseMimeType\":\"application/json\""
+                            + String.join(",", wiadomosci) + "]" + (narzedzia.isEmpty() ? "" : ",\"tools\":" + narzedzia)
+                            + ",\"generationConfig\":{\"responseMimeType\":\"" + (json ? "application/json" : "text/plain") + "\""
                             + (schemat == null ? "" : ",\"responseSchema\":" + schemat)
-                            + (lekki ? "" : ",\"thinkingConfig\":{\"thinkingLevel\":\"LOW\"}") + "}}";
+                            + (lekki ? "" : ",\"thinkingConfig\":{\"thinkingLevel\":\"" + poziom + "\"}") + "}}";
                     int kod = strumien(model, cialo, limitMs, tekst, kawalek);
                     if (kod == 200 && tekst.length() > 0) return tekst.toString();
-                    if (kod == 401 || kod == 403 || (kod == 400 && lekki)) throw new Blad("AI odrzuciło zapytanie, sprawdź klucz");
+                    if (kod == 401 || kod == 403 || (kod == 400 && lekki && narzedzia.isEmpty())) throw new Blad("AI odrzuciło zapytanie, sprawdź klucz");
                     if (kod == 429) ostatni = "Darmowy limit AI się skończył, spróbuj później";
                     przeciazone |= kod >= 500;
                 } catch (SocketTimeoutException e) {

@@ -28,7 +28,10 @@ import java.util.zip.ZipInputStream;
 /** Mikrofon i rozpoznawanie mowy na telefonie (Vosk). Działa we własnym wątku. */
 final class Sluch {
     interface Sluchacz {
-        void zdanie(String tekst, byte[] wav);
+        /** tekst jest pusty, gdy słychać było mowę, ale mały model nic nie zrozumiał. */
+        void zdanie(String tekst, byte[] wav, boolean szeptem);
+        /** Sterowanie w trakcie czytania na głos, np. "pauza". true = zrozumiał. */
+        boolean steruj(String tekst);
         void stop(String czym);
         /** Czy Ciastek teraz mówi (wtedy słyszy też sam siebie). */
         boolean mowi();
@@ -43,6 +46,8 @@ final class Sluch {
     private final Sluchacz s;
     private final Ustawienia u;
     private volatile boolean dziala, ma;
+    /** Po dotknięciu wyłapuje też szept, którego mały model nie słyszy. */
+    volatile boolean uwaznie;
     private Thread watek;
     private Model model;
 
@@ -111,9 +116,11 @@ final class Sluch {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         try (Recognizer pelny = new Recognizer(model, HZ);
              Recognizer tylkoStop = new Recognizer(model, HZ,
-                     "[\"ciastek\", \"ciastku\", \"stop\", \"przestań\", \"cicho\", \"wystarczy\", \"stój\", \"[unk]\"]")) {
+                     "[\"ciastek\", \"ciastku\", \"stop\", \"przestań\", \"cicho\", \"wystarczy\", \"stój\", "
+                             + "\"pauza\", \"powtórz\", \"szybciej\", \"wolniej\", \"[unk]\"]")) {
             Zdanie zdanie = new Zdanie(new UchoVosk(pelny));
             ArrayDeque<short[]> nagranie = new ArrayDeque<>();
+            Szept szept = new Szept();
             boolean bylZajety = false;
             r.startRecording();
             while (dziala && ma) {
@@ -136,27 +143,41 @@ final class Sluch {
                     if (Tekst.stop(t, s.mowi())) {
                         tylkoStop.reset();
                         s.stop("głos: " + t);
-                    }
+                    } else if (!t.isEmpty() && s.steruj(t)) tylkoStop.reset();
                     continue;
                 }
                 if (bylZajety) {                                     // wyrzuca to, co słyszał, gdy sam mówił
                     bylZajety = false;
                     nagranie.clear();
                     zdanie.odNowa();
+                    szept.odNowa();
                     tylkoStop.reset();
                 }
                 nagranie.add(p);
                 while (nagranie.size() > 250) nagranie.poll();       // najwyżej 25 sekund
                 zdanie.cisza = u.cisza() / 10.0;
                 String t = zdanie.dodaj(p, n, .1);
+                if (uwaznie && szept.dodaj(p, n, .1, zdanie.cisza) && (t == null || t.isEmpty()) && nagranie.size() > 5) {
+                    boolean cicho = Szept.szeptem(nagranie);
+                    if (cicho || (t != null && t.isEmpty())) {       // zwykłą mowę, którą model rozumie, kończy on sam
+                        byte[] wav = wav(nagranie, cicho ? 40 : 8);
+                        nagranie.clear();
+                        zdanie.odNowa();
+                        s.zdanie("", wav, cicho);
+                        continue;
+                    }
+                }
                 if (t == null) continue;
                 if (t.isEmpty()) {
+                    if (uwaznie && szept.trwa()) continue;
                     while (nagranie.size() > 15) nagranie.poll();      // model reaguje z opóźnieniem, a początek zdania jest ważny
                     continue;
                 }
-                byte[] wav = wav(nagranie);
+                boolean cicho = Szept.szeptem(nagranie);
+                byte[] wav = wav(nagranie, cicho ? 40 : 8);
                 nagranie.clear();
-                s.zdanie(t, wav);
+                szept.odNowa();
+                s.zdanie(t, wav, cicho);
             }
         } finally {
             try { r.stop(); } catch (IllegalStateException ignored) { /* nie zdążył ruszyć */ }
@@ -174,15 +195,15 @@ final class Sluch {
         @Override public void odNowa() { r.reset(); }
     }
 
-    private static byte[] wav(ArrayDeque<short[]> probki) {
+    private static byte[] wav(ArrayDeque<short[]> probki, int najwyzej) {
         int bajty = probki.size() * PROBKA * 2;
         ByteArrayOutputStream b = new ByteArrayOutputStream(bajty + 44);
         napis(b, "RIFF"); liczba(b, 36 + bajty, 4); napis(b, "WAVEfmt "); liczba(b, 16, 4); liczba(b, 1, 2); liczba(b, 1, 2);
         liczba(b, HZ, 4); liczba(b, HZ * 2, 4); liczba(b, 2, 2); liczba(b, 16, 2); napis(b, "data"); liczba(b, bajty, 4);
-        // Ciche nagranie podgłaśnia, najwyżej ośmiokrotnie
+        // Ciche nagranie podgłaśnia, szept dużo mocniej
         int szczyt = 1;
         for (short[] p : probki) for (short x : p) szczyt = Math.max(szczyt, Math.abs(x));
-        float razy = Math.max(1, Math.min(8, 24000f / szczyt));
+        float razy = Math.max(1, Math.min(najwyzej, 24000f / szczyt));
         for (short[] p : probki) for (short x : p) liczba(b, Math.round(x * razy), 2);
         return b.toByteArray();
     }

@@ -30,6 +30,8 @@ final class Ustawienia {
     boolean ukrywanie() { return p.getBoolean("ukrywanie", true); }
     boolean dokladniej() { return p.getBoolean("dokladniej", true); }
     boolean spacer() { return p.getBoolean("spacer", false); }
+    String cfKonto() { return p.getString("cf_konto", ""); }
+    String cfKlucz() { return p.getString("cf_klucz", ""); }
     boolean dymek() { return p.getBoolean("dymek", true); }
 
     void ustaw(String nazwa, String v) { p.edit().putString(nazwa, v).apply(); }

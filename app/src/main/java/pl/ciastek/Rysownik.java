@@ -119,6 +119,12 @@ final class Rysownik {
             double lx = bx + s * 24 * Math.cos(a * .6), ly = by - 24 * Math.sin(a * .6);
             double dx = lx + s * 25 * Math.cos(a), dy = ly - 25 * Math.sin(a);
             lamana(KONTUR, 12, bx - s * 8, by, lx, ly, dx, dy);
+            if (p.pedzel && s > 0) {
+                lamana(KONTUR, 11, dx - 14, dy + 22, dx + 24, dy - 38);
+                lamana(Color.rgb(222, 178, 110), 6, dx - 14, dy + 22, dx + 24, dy - 38);
+                elipsa(dx + 29, dy - 47, 12, 14, KONTUR);
+                elipsa(dx + 29, dy - 47, 8.5, 10.5, Color.rgb(139, 77, 255));
+            }
             elipsa(dx, dy, 16, 16, KONTUR);
             elipsa(dx, dy, 12, 12, BIEL);
         }

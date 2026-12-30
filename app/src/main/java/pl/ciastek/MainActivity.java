@@ -128,7 +128,20 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Zapisane", Toast.LENGTH_SHORT).show();
         });
 
+        k = karta("Obrazki");
+        tekst(k, "Powiedz „narysuj smoka jedzącego pizzę”. Potrzebne jest darmowe konto Cloudflare: identyfikator konta i klucz z uprawnieniem "
+                + "Workers AI. Oba zostają tylko w tym telefonie.", 14, false);
+        EditText konto = pole(k, "Identyfikator konta (Account ID)", u.cfKonto(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        EditText cf = pole(k, "Klucz (API Token)", u.cfKlucz(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        przycisk(k, "Zapisz", v -> {
+            u.ustaw("cf_konto", konto.getText().toString().trim());
+            u.ustaw("cf_klucz", cf.getText().toString().trim());
+            Toast.makeText(this, "Zapisane", Toast.LENGTH_SHORT).show();
+        });
+        przycisk(k, "Otwórz stronę Cloudflare", v -> otworz(new Intent(Intent.ACTION_VIEW, Uri.parse("https://dash.cloudflare.com/"))));
+
         k = karta("Słuchanie");
+        tekst(k, "Szept: dotknij Ciastka i szepcz. Odpowie też cicho.", 14, false);
         przelacznik(k, "Czekaj na „Ciastek”. Bez tego słucha dopiero po dotknięciu i zużywa mniej baterii", u.tryb().equals("imie"),
                 v -> u.ustaw("tryb", v ? "imie" : "dotyk"));
         przelacznik(k, "Po „wyłącz się” schowaj się i czekaj na „włącz się”. Mikrofon wtedy dalej działa", u.ukrywanie(), v -> u.ustaw("ukrywanie", v));
@@ -163,6 +176,10 @@ public final class MainActivity extends Activity {
         });
         przycisk(k, "Usuń zapisane rozmowy", v -> new android.app.AlertDialog.Builder(this).setMessage("Usunąć wszystkie zapisane rozmowy?")
                 .setPositiveButton("Usuń", (d, n) -> Akcje.zapomnijRozmowy(u)).setNegativeButton("Zostaw", null).show());
+
+        k = karta("Ostatnio zrobione");
+        przycisk(k, "Ostatnie rozwiązanie", v -> startActivity(new Intent(this, WynikActivity.class)));
+        przycisk(k, "Ostatni obrazek", v -> startActivity(new Intent(this, WynikActivity.class).putExtra("obraz", true)));
 
         k = karta("Pogoda");
         EditText miasto = pole(k, "Miejscowość", u.miasto(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);

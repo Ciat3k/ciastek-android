@@ -24,6 +24,8 @@ final class Glos {
     private final Sluchacz sluchacz;
     private final Ustawienia u;
     private int nr;
+    /** Odpowiada bardzo cicho, bo użytkownik szepcze. */
+    volatile boolean szeptem;
     private final int sesja;
     private LoudnessEnhancer wzmacniacz;
     private String ustawiony = "";
@@ -120,7 +122,7 @@ final class Glos {
 
     /** Głośność tylko dla jego głosu. Multimediów nie rusza. */
     private Bundle glosnosc() {
-        int g = u.glosnosc();
+        int g = szeptem ? Math.max(5, Math.min(100, u.glosnosc()) / 4) : u.glosnosc();
         Bundle b = new Bundle();
         b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.min(1f, g / 100f));
         if (sesja > 0) b.putInt(TextToSpeech.Engine.KEY_PARAM_SESSION_ID, sesja);
@@ -135,6 +137,9 @@ final class Glos {
         }
         return b;
     }
+
+    /** Ile zdań czeka albo właśnie leci. */
+    int ile() { return wKolejce.get(); }
 
     boolean mowi() { return wKolejce.get() > 0; }
 
