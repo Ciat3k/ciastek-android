@@ -122,7 +122,7 @@ final class Glos {
 
     /** Głośność tylko dla jego głosu. Multimediów nie rusza. */
     private Bundle glosnosc() {
-        int g = szeptem ? Math.max(5, Math.min(100, u.glosnosc()) / 4) : u.glosnosc();
+        int g = szeptem ? Math.max(5, Math.min(100, u.glosnosc()) / 4) : u.noc() ? Math.max(8, u.glosnosc() * 2 / 5) : u.glosnosc();
         Bundle b = new Bundle();
         b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.min(1f, g / 100f));
         if (sesja > 0) b.putInt(TextToSpeech.Engine.KEY_PARAM_SESSION_ID, sesja);

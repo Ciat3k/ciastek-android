@@ -23,7 +23,7 @@ final class Umiejetnosci {
     static final String NAUKA = "Układasz nową umiejętność dla asystenta Ciastka na telefonie z gotowych klocków, według prośby użytkownika po polsku.\n"
             + "Kroki pisz po jednym w linii. Dozwolone są TYLKO takie kroki (X i N zastąp treścią):\n"
             + "otwórz X (aplikacja z listy albo: otwórz stronę ADRES) ; wyszukaj X ; wyszukaj na youtube X ; głośność na N ; głośniej ; ciszej ; wycisz ; "
-            + "pauza (włącza albo zatrzymuje muzykę) ; następna ; poprzednia ; budzik GG:MM ; minutnik N minut ; zanotuj X ; dodaj do listy X ; co na liście ; "
+            + "pauza (włącza albo zatrzymuje muzykę) ; następna ; poprzednia ; budzik GG:MM ; minutnik N minut ; przypomnij za N minut o X ; zanotuj X ; dodaj do listy X ; co na liście ; "
             + "przeczytaj notatki ; włącz latarkę ; wyłącz latarkę ; pogoda ; stan baterii ; nawiguj do X ; zadzwoń do X (zawsze pyta o zgodę) ; zrób ss ; pulpit ; "
             + "mów na N procent (głos Ciastka) ; bądź miły (albo normalny, sarkastyczny, szalony) ; podskocz ; salto ; zatańcz ; pomachaj ; zaśmiej się ; "
             + "pospaceruj ; stój ; pokaż się ; schowaj się ; idź spać\n"

@@ -73,6 +73,25 @@ final class Ustawienia {
         upewnijTozsamosc();
     }
 
+    /** Czyj głos słucha: wyl = każdy, proba = każdy, ale zapisuje raport, wl = tylko zapisane osoby. */
+    String trybGlosu() { return p.getString("glos_tryb", "wyl"); }
+    int prog() { return p.getInt("glos_prog", 50); }
+
+    /** Tryb nocny: ręcznie do rana albo sam, w wybranych godzinach. */
+    boolean noc() {
+        String recznie = p.getString("noc_recznie", "");
+        if (!recznie.isEmpty() && System.currentTimeMillis() < p.getLong("noc_recznie_do", 0)) return recznie.equals("tak");
+        if (!p.getBoolean("noc_sam", false)) return false;
+        int g = java.time.LocalTime.now().getHour(), od = p.getInt("noc_od", 22), doo = p.getInt("noc_do", 7);
+        return od <= doo ? g >= od && g < doo : g >= od || g < doo;
+    }
+
+    void noc(boolean tak) {
+        java.time.LocalDateTime t = java.time.LocalDateTime.now(), rano = t.toLocalDate().atTime(p.getInt("noc_do", 7), 0);
+        if (!rano.isAfter(t)) rano = rano.plusDays(1);
+        p.edit().putString("noc_recznie", tak ? "tak" : "nie").putLong("noc_recznie_do", Przypomnienia.milis(rano)).apply();
+    }
+
     static String opisCharakteru(String c) {
         switch (c) {
             case "sarkastyczny": return "Jesteś sarkastyczny i lekko przemądrzały, żartujesz z sytuacji, ale zawsze pomagasz i nie obrażasz.";

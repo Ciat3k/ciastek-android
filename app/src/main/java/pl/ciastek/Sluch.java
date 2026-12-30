@@ -11,6 +11,7 @@ import org.vosk.LibVosk;
 import org.vosk.LogLevel;
 import org.vosk.Model;
 import org.vosk.Recognizer;
+import org.vosk.SpeakerModel;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
@@ -41,7 +42,7 @@ final class Sluch {
     }
 
     static final int HZ = 16000, PROBKA = 1600;
-    private static final String NAZWA = "vosk-model-small-pl-0.22";
+    private static final String NAZWA = "vosk-model-small-pl-0.22", GLOSY = "vosk-model-spk-0.4";
     private final Context c;
     private final Sluchacz s;
     private final Ustawienia u;
@@ -49,7 +50,10 @@ final class Sluch {
     /** Po dotknięciu wyłapuje też szept, którego mały model nie słyszy. */
     volatile boolean uwaznie;
     private Thread watek;
-    private Model model;
+    private volatile Model model;
+    private SpeakerModel glosy;
+    /** Osobny, bo pobieranie trwa długo, a główny wątek nie może na nie czekać. */
+    private final Object zamek = new Object();
 
     Sluch(Context c, Ustawienia u, Sluchacz s) {
         this.c = c;
@@ -57,8 +61,53 @@ final class Sluch {
         this.s = s;
     }
 
-    static File folder(Context c) { return new File(c.getFilesDir(), NAZWA); }
-    static boolean pobrany(Context c) { return new File(folder(c), "gotowe").exists(); }
+    static boolean pobrany(Context c) { return jest(c, NAZWA); }
+    private static boolean jest(Context c, String nazwa) { return new File(new File(c.getFilesDir(), nazwa), "gotowe").exists(); }
+
+    /** Wczytuje model do rozpoznawania osób, a za pierwszym razem go pobiera (około 13 MB). Zwraca opis błędu albo "". */
+    String przygotujGlosy() {
+        synchronized (zamek) {
+            return wczytajGlosy();
+        }
+    }
+
+    private String wczytajGlosy() {
+        if (glosy != null) return "";
+        try {
+            if (!jest(c, GLOSY)) pobierz(GLOSY, "model głosu");
+            glosy = new SpeakerModel(new File(c.getFilesDir(), GLOSY).getAbsolutePath());
+            s.stan("");
+            Dziennik.pisz("Model głosu gotowy");
+            return "";
+        } catch (Exception | UnsatisfiedLinkError e) {
+            Dziennik.pisz("Model głosu: " + e);
+            s.stan("");
+            return "Nie udało się wczytać modelu głosu. " + e.getMessage();
+        }
+    }
+
+    /** Odcisk głosu z nagrania albo null, gdy mowy było za mało. */
+    double[] odcisk(byte[] wav) {
+        synchronized (zamek) {
+            return policz(wav);
+        }
+    }
+
+    private double[] policz(byte[] wav) {
+        if (model == null || !przygotujGlosy().isEmpty()) return null;
+        java.util.List<String> l = new java.util.ArrayList<>();
+        try (Recognizer r = new Recognizer(model, HZ, glosy)) {
+            for (int i = 44; i < wav.length; i += 6400) {
+                byte[] p = java.util.Arrays.copyOfRange(wav, i, Math.min(wav.length, i + 6400));
+                if (r.acceptWaveForm(p, p.length)) l.add(r.getResult());
+            }
+            l.add(r.getFinalResult());
+            return Odcisk.z(l);
+        } catch (IOException | RuntimeException e) {
+            Dziennik.pisz("Odcisk głosu: " + e);
+            return null;
+        }
+    }
 
     /** Włącza albo wyłącza mikrofon. */
     synchronized void sluchaj(boolean tak) {
@@ -79,9 +128,9 @@ final class Sluch {
 
     private void pracuj() {
         try {
-            if (!pobrany(c)) pobierz();
+            if (!pobrany(c)) pobierz(NAZWA, "model mowy");
             LibVosk.setLogLevel(LogLevel.WARNINGS);
-            if (model == null) model = new Model(folder(c).getAbsolutePath());
+            if (model == null) model = new Model(new File(c.getFilesDir(), NAZWA).getAbsolutePath());
             Dziennik.pisz("Model mowy gotowy");
             s.stan("");
             while (dziala) {
@@ -97,8 +146,12 @@ final class Sluch {
             s.stan("Nie mogę słuchać: " + e.getMessage());
         } finally {
             dziala = false;
-            if (model != null) model.close();
-            model = null;
+            synchronized (zamek) {
+                if (model != null) model.close();
+                if (glosy != null) glosy.close();
+                model = null;
+                glosy = null;
+            }
         }
     }
 
@@ -211,12 +264,12 @@ final class Sluch {
     private static void napis(ByteArrayOutputStream b, String s) { for (char z : s.toCharArray()) b.write(z); }
     private static void liczba(ByteArrayOutputStream b, int v, int ile) { for (int i = 0; i < ile; i++) b.write(v >> (8 * i)); }
 
-    /** Pobiera polski model mowy, około 50 MB. Tylko przy pierwszym uruchomieniu. */
-    private void pobierz() throws IOException {
-        File cel = folder(c);
+    /** Pobiera model (mowy: około 50 MB). Tylko przy pierwszym uruchomieniu. */
+    private void pobierz(String nazwa, String opis) throws IOException {
+        File cel = new File(c.getFilesDir(), nazwa);
         usun(cel);
-        s.stan("Pobieram model mowy...");
-        HttpURLConnection p = (HttpURLConnection) new URL("https://alphacephei.com/vosk/models/" + NAZWA + ".zip").openConnection();
+        s.stan("Pobieram " + opis + "...");
+        HttpURLConnection p = (HttpURLConnection) new URL("https://alphacephei.com/vosk/models/" + nazwa + ".zip").openConnection();
         p.setConnectTimeout(15000);
         p.setReadTimeout(30000);
         long razem = p.getContentLengthLong(), mam = 0;
@@ -238,7 +291,7 @@ final class Sluch {
                 }
                 mam += Math.max(0, e.getCompressedSize());
                 int procent = razem > 0 ? (int) Math.min(99, mam * 100 / razem) : 0;
-                if (procent != ostatni) s.stan("Pobieram model mowy: " + (ostatni = procent) + "%");
+                if (procent != ostatni) s.stan("Pobieram " + opis + ": " + (ostatni = procent) + "%");
             }
         }
         if (!new File(cel, "gotowe").createNewFile()) throw new IOException("Nie mogę zapisać modelu");

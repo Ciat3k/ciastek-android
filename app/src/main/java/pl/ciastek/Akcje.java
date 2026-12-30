@@ -51,6 +51,11 @@ final class Akcje {
         String czytaj(String jak) throws Gemini.Blad;
         String rozwiaz(String problem) throws Gemini.Blad;
         String narysuj(String opis, boolean zmiana) throws Gemini.Blad;
+        String nauczGlosu(String kto);
+        String pisz(boolean tak);
+        /** 0 = teraz, -1 = anuluj zaplanowane. */
+        String zatrzymajNagrywanie(int zaSekund);
+        String tutaj();
         /** stara = umiejętność do zmiany albo null. */
         String naucz(String czego, Umiejetnosci.Umiejetnosc stara) throws Gemini.Blad;
         String wykonajUmiejetnosc(Umiejetnosci.Umiejetnosc co, int od) throws Gemini.Blad;
@@ -227,9 +232,11 @@ final class Akcje {
                     ? "Jasne, z przyjemnością!" : ch.equals("szalony") ? "Juhuu! Czekolada w mózgu, startujemy!" : "Dobra, wracam do normalności";
         }
         if (k.matches("(co|w czym) .*(umiesz|potrafisz|pomóc|możesz (dla mnie )?zrobić).*|pomoc|jakie (masz|znasz) (funkcje|komendy).*"))
-            return "Uczę się nowych rzeczy, gdy powiesz: naucz się. Czytam na głos, rozwiązuję trudne problemy, rysuję obrazki, otwieram aplikacje, dzwonię, szukam w internecie i na YouTube, ustawiam minutnik, budzik i głośność, włączam latarkę, "
+            return "Uczę się nowych rzeczy, gdy powiesz: naucz się. Przypominam o godzinie albo w sklepie, czytam na głos, rozwiązuję trudne problemy, rysuję obrazki, otwieram aplikacje, dzwonię, szukam w internecie i na YouTube, ustawiam minutnik, budzik i głośność, włączam latarkę, "
                     + "zapisuję notatki i listy, sprawdzam pogodę, a gdy pozwolisz, patrzę na ekran i klikam. I tańczę!";
 
+        String nowe = nowe(k, oryg);
+        if (nowe != NIE_ZNAM) return nowe;
         String nauka = nauka(k, oryg);
         if (nauka != NIE_ZNAM) return nauka;
         String czyta = Tekst.czytanie(k);
@@ -257,6 +264,119 @@ final class Akcje {
         String z = zapiski(k, oryg);
         if (z != NIE_ZNAM) return z;
         return telefon(k);
+    }
+
+    /** Czyj głos, pisanie, noc, przypomnienia, nagrywanie i skopiowany tekst. */
+    private String nowe(String k, String oryg) {
+        Matcher m = Pattern.compile("(?:(?:hej|no|dobra|proszę) )*(?:naucz się|nauczyć się|zapamiętaj|zapisz|nagraj) (?:rozpoznawać |poznawać )?(mojego|mój|głosu?)(?!\\p{L}) ?(?:głosu?(?!\\p{L}))? ?(.*)").matcher(k);
+        if (m.matches() && k.contains("głos")) {
+            String kto = m.group(1).startsWith("m") ? "" : m.group(2).trim();
+            return ciastek.nauczGlosu(kto.isEmpty() ? "Ty" : kto.substring(0, 1).toUpperCase(Tekst.PL) + kto.substring(1));
+        }
+        if (k.matches("(słuchaj|reaguj) tylko (na )?(mnie|mój głos|mojego głosu)|(włącz )?rozpoznawanie (mojego )?głosu( włącz)?")) return trybGlosu("wl");
+        if (k.matches("(włącz )?(tryb )?próbn\\S*( tryb)?( rozpoznawania głosu| głosu)?|tryb próbny( włącz)?")) return trybGlosu("proba");
+        if (k.matches("(słuchaj|reaguj na) (wszystkich|każdego)|wyłącz (rozpoznawanie (mojego )?głosu|tryb próbny)")) return trybGlosu("wyl");
+        if ((m = Pattern.compile("to (nie )?(byłem|byłam|był|była|ja byłem|ja byłam) ?(ja)?").matcher(k)).matches()) {
+            List<String> l = u.lista("proba");
+            if (!Odcisk.ocen(l, m.group(1) == null)) return "Nie mam jeszcze czego poprawić";
+            u.zapisz("proba", l);
+            return "Dobra, zaznaczyłem to w raporcie";
+        }
+        if (k.matches("(ja )?(wpiszę|wpisze|napiszę|napisze) (to|ci)( to)?|chcę (to |coś )?(na|w)?pisać|(pokaż|daj|otwórz|włącz) (mi )?(klawiaturę|pisanie|pole do pisania)|tryb pisania")) return ciastek.pisz(true);
+        if (k.matches("wracam do głosu|(schowaj|zamknij|wyłącz) (klawiaturę|pisanie|pole do pisania)")) return ciastek.pisz(false);
+        if (k.matches("(włącz )?tryb nocny( włącz)?|bądź cicho w nocy")) {
+            u.noc(true);
+            return "Tryb nocny do rana. Mówię ciszej i nie spaceruję";
+        }
+        if (k.matches("wyłącz tryb nocny|koniec trybu nocnego|tryb dzienny")) {
+            u.noc(false);
+            return "Koniec trybu nocnego";
+        }
+        m = Pattern.compile("(?:wyłącz|zatrzymaj|zakończ|skończ|przerwij|stop) (?:to )?(?:nagrywanie|nagranie|nagrywać)(?: ekranu)?(?: (za .+))?|(za .+) (?:wyłącz|zatrzymaj|zakończ) nagrywanie(?: ekranu)?").matcher(k);
+        if (m.matches()) {
+            if (ekran() == null) return bezEkranu();
+            String za = m.group(1) != null ? m.group(1) : m.group(2);
+            int s = za == null ? 0 : Tekst.czas(za).sekundy;
+            return za != null && s <= 0 ? "Nie wiem, za ile. Powiedz na przykład: wyłącz nagrywanie za godzinę" : ciastek.zatrzymajNagrywanie(s);
+        }
+        if (k.matches("(anuluj|nie) (wyłączaj|zatrzymuj|wyłączanie|zatrzymanie|zatrzymywanie) nagrywani\\S+")) return ciastek.zatrzymajNagrywanie(-1);
+        m = Pattern.compile("(skróć|streść|przetłumacz|popraw|wytłumacz|wyjaśnij|odpisz na|odpowiedz na)(?: mi)? (?:to co skopiował\\S+|(?:ten )?(?:skopiowan\\S+)(?: tekst| wiadomość)?|schowek|ze schowka|tekst ze schowka)(?: (.+))?").matcher(k);
+        if (m.matches()) {
+            String co = m.group(1);
+            int r = co.startsWith("s") ? 0 : co.startsWith("prz") ? 1 : co.startsWith("pop") ? 2 : co.startsWith("wy") ? 3 : 4;
+            TekstActivity.zlecone = true;
+            return start(new Intent(c, TekstActivity.class).putExtra("schowek", true).putExtra("rodzaj", r).putExtra("dopisek", m.group(2)))
+                    ? "" : "Nie mogę otworzyć okienka";
+        }
+        return przypomnienia(k, oryg);
+    }
+
+    private String trybGlosu(String jaki) {
+        if (!jaki.equals("wyl") && u.lista("glosy").isEmpty()) return "Najpierw muszę poznać Twój głos. Powiedz: naucz się mojego głosu";
+        u.ustaw("glos_tryb", jaki);
+        return jaki.equals("wl") ? "Dobra, słucham tylko Ciebie. Stop i dotknięcie dalej działają u każdego" : jaki.equals("proba")
+                ? "Tryb próbny. Słucham wszystkich i zapisuję, kogo bym posłuchał" : "Dobra, słucham wszystkich";
+    }
+
+    private String przypomnienia(String k, String oryg) {
+        Matcher m = Pattern.compile("(?:zapamiętaj|zapisz)(?: sobie)?,? (?:to miejsce|że (?:tu|tutaj)(?: jest)?)(?: jako| to)? ?(?:mój |moja |moje )?(.*)").matcher(k);
+        if (m.matches()) {
+            String nazwa = m.group(1).trim();
+            if (nazwa.isEmpty() || nazwa.split(" ").length > 4) return k.contains("miejsce") ? "Powiedz też nazwę, na przykład: zapamiętaj to miejsce jako dom" : NIE_ZNAM;
+            if (!Okolica.zgoda(c) || !Okolica.wlaczona(c)) {
+                start(new Intent(c, ZgodaActivity.class));
+                return "Potrzebuję lokalizacji. Potwierdź na ekranie i powiedz to jeszcze raz";
+            }
+            String gdzie = ciastek.tutaj();
+            if (gdzie == null) return "Nie udało mi się ustalić, gdzie jesteś. Spróbuj przy oknie albo na dworze";
+            List<String> l = new ArrayList<>();
+            for (String s : u.lista("miejsca")) if (!Miejsca.rdzen(Tekst.male(s.split("\t")[0])).equals(Miejsca.rdzen(nazwa))) l.add(s);
+            l.add(nazwa + "\t" + gdzie);
+            u.zapisz("miejsca", l);
+            return "Zapamiętane: " + nazwa;
+        }
+        String[] gdzie = Miejsca.prosba(oryg);
+        if (gdzie != null) {
+            String[] z = Miejsca.znajdz(gdzie[0], u.lista("miejsca"));
+            if (z == null) return "Nie wiem, gdzie to jest. Gdy tam będziesz, powiedz: zapamiętaj to miejsce jako " + gdzie[0];
+            Miejsca.Wpis w = new Miejsca.Wpis();
+            w.rodzaj = "miejsce";
+            w.nazwa = z[0];
+            w.filtr = z[1];
+            w.tresc = gdzie[1];
+            Przypomnienia.dodaj(c, u, w);
+            boolean gotowe = Okolica.zgoda(c) && Okolica.wlaczona(c);
+            start(new Intent(c, ZgodaActivity.class));                 // także po to, żeby usługa mogła użyć lokalizacji
+            return "Zapisane. " + z[0] + ": " + w.tresc + (gotowe ? "" : ". Potwierdź jeszcze lokalizację na ekranie");
+        }
+        if (k.matches(".*\\bprzypomnieni\\S*.*")) {
+            List<Miejsca.Wpis> l = Przypomnienia.lista(u);
+            l.removeIf(w -> !w.czeka());
+            if (k.matches("(usuń|skasuj|wyczyść|anuluj) (wszystkie|moje) .*")) return potwierdz("Usunąć wszystkie przypomnienia?", () -> {
+                for (Miejsca.Wpis w : Przypomnienia.lista(u)) Przypomnienia.usun(c, u, w.id);
+                return "Usunięte";
+            });
+            m = Pattern.compile("(?:usuń|skasuj|anuluj) (?:to )?przypomnienie(?: o)? (.+)").matcher(k);
+            if (m.matches()) {
+                Miejsca.Wpis naj = null;
+                double o = .6;
+                for (Miejsca.Wpis w : l) if (Tekst.podobienstwo(m.group(1), w.tresc) > o) o = Tekst.podobienstwo(m.group(1), (naj = w).tresc);
+                if (naj == null) return "Nie mam takiego przypomnienia";
+                Przypomnienia.usun(c, u, naj.id);
+                return "Usunięte: " + naj.tresc;
+            }
+            if (!k.matches("(jakie|pokaż|powiedz|wymień|co|moje|czy) .*")) return NIE_ZNAM;
+            List<String> n = new ArrayList<>();
+            for (Miejsca.Wpis w : l) n.add(Przypomnienia.opis(w));
+            return n.isEmpty() ? "Nie masz żadnych przypomnień" : String.join(". ", n);
+        }
+        Kiedy kiedy = Kiedy.z(oryg, LocalDateTime.now());
+        if (kiedy == null) return NIE_ZNAM;
+        Miejsca.Wpis w = new Miejsca.Wpis();
+        w.kiedy = Przypomnienia.milis(kiedy.czas);
+        w.tresc = kiedy.co;
+        Przypomnienia.dodaj(c, u, w);
+        return "Przypomnę " + Kiedy.opis(kiedy.czas, LocalDateTime.now()) + ": " + kiedy.co;
     }
 
     /** Wykonywany jest krok umiejętności, więc nie szuka kolejnej umiejętności. */
@@ -515,7 +635,7 @@ final class Akcje {
                         ? "Budzik ustawiony na " + m.group(1) + ":" + m.group(2) : "Nie widzę aplikacji zegara";
             return NIE_ZNAM;                    // godzinę słownie zamieni na cyfry AI
         }
-        if (k.matches(".*\\b(minutnik|timer|odlicz|przypomnij)\\b.*")) {
+        if (k.matches(".*\\b(minutnik|timer|odlicz)\\b.*")) {
             Tekst.Czas cz = Tekst.czas(k);
             if (cz.sekundy <= 0) return NIE_ZNAM;
             return start(new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, cz.sekundy)

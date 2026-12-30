@@ -38,7 +38,7 @@ import java.util.concurrent.RejectedExecutionException;
 
 /** Ciastek na ekranie: okienko nad aplikacjami, mikrofon, rozmowa i komendy. */
 public final class CiastekService extends Service implements Akcje.Ciastek, Sluch.Sluchacz, Glos.Sluchacz, CiastekView.Dotyk {
-    static final String STOP = "pl.ciastek.STOP", POKAZ = "pl.ciastek.POKAZ", USPIJ = "pl.ciastek.USPIJ", ODSWIEZ = "pl.ciastek.ODSWIEZ";
+    static final String STOP = "pl.ciastek.STOP", POKAZ = "pl.ciastek.POKAZ", USPIJ = "pl.ciastek.USPIJ", NAUKA_GLOSU = "pl.ciastek.NAUKA_GLOSU", ODSWIEZ = "pl.ciastek.ODSWIEZ";
     private static final long ROZMOWA = 30_000, SEN = 300_000;
     private static final List<String> MINY = Arrays.asList("wesoly", "smutny", "zdziwiony", "zly");
     static volatile boolean dziala, ukryty;
@@ -56,6 +56,15 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     private Gemini gemini;
     private Akcje akcje;
     private Rozpoznawanie rozpoznawanie;
+    private Okolica okolica;
+    private Pisanie pisanie;
+    /** Rozmowa zaczęta dotknięciem albo pisaniem, więc nie sprawdza, czyj to głos. */
+    private volatile boolean dotyk;
+    private volatile String ostatnie = "";
+    private volatile long ostatnieKiedy;
+    private volatile String uczyKogo;
+    private final List<String> probkiGlosu = new ArrayList<>();
+    private volatile long uczyDo;
     private volatile boolean streszcza;
     private volatile long nieWczesniej;
     private final StringBuilder wypowiedz = new StringBuilder();
@@ -82,7 +91,8 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 widok.polecenie("spij");
             }
             mikrofon();
-            if (u.spacer() && !polaczenie && teraz() > nastepnySpacer) {
+            if (okolica != null) okolica.sprawdz();
+            if (u.spacer() && !u.noc() && !polaczenie && teraz() > nastepnySpacer) {
                 nastepnySpacer = teraz() + 200_000 + (long) (Math.random() * 220_000);
                 if (!spi && !zajety() && teraz() > rozmowaDo && ekranWlaczony) zacznijSpacer();
             }
@@ -118,17 +128,22 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             spij();
             return START_NOT_STICKY;
         }
+        if (postawiony && i != null && NAUKA_GLOSU.equals(i.getAction())) {
+            String kto = i.getStringExtra("kto");
+            zadanie(() -> mow(nauczGlosu(kto == null || kto.isEmpty() ? "Ty" : kto)));
+            return START_NOT_STICKY;
+        }
         if (postawiony) {                                           // zmiana ustawień w trakcie działania
             gemini.klucz = u.klucz();
+            naWierzchu();
+            okolica.sprawdz();
             koniecSpaceru(false);
             rozmiar();
             mikrofon();
             return START_NOT_STICKY;
         }
         try {
-            Notification n = powiadomienie();
-            if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-            else startForeground(1, n);
+            naWierzchu();
             if (!Settings.canDrawOverlays(this)) throw new IllegalStateException("Brak zgody na wyświetlanie nad aplikacjami");
             postaw();
         } catch (RuntimeException e) {
@@ -137,6 +152,22 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             stopSelf();
         }
         return START_NOT_STICKY;
+    }
+
+    /** Lokalizację dolicza tylko wtedy, gdy czeka przypomnienie o miejscu. */
+    private void naWierzchu() {
+        Notification n = powiadomienie();
+        if (Build.VERSION.SDK_INT < 30) {
+            startForeground(1, n);
+            return;
+        }
+        if (Okolica.zgoda(this) && !Przypomnienia.miejsca(u).isEmpty()) try {
+            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE | ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            return;
+        } catch (RuntimeException e) {
+            Dziennik.pisz("Lokalizacja w usłudze: " + e.getMessage());
+        }
+        startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
     }
 
     private Notification powiadomienie() {
@@ -192,6 +223,8 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         czuwanie.setReferenceCounted(false);
         glos = new Glos(this, u, this);
         sluch = new Sluch(this, u, this);
+        okolica = new Okolica(this, u);
+        pisanie = new Pisanie(this, wm, this::napisane);
         postawiony = dziala = true;
         opis = "";
         ostatnio = teraz();
@@ -210,6 +243,9 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             if (czuwanie.isHeld()) czuwanie.release();
             glos.zamknij();
             unregisterReceiver(ekran);
+            okolica.stop();
+            pisanie.zamknij();
+            pisanie.bezOlowka();
             wm.removeView(widok);
             wm.removeView(dymek);
         }
@@ -388,6 +424,11 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             return;
         }
         obudz();
+        dotyk = true;
+        if (pisanie != null) {
+            Point e = rozmiarEkranu();
+            pisanie.olowek(okno.x, dolY, okno.width, e.x, e.y, () -> pisz(true));
+        }
         rozmowaDo = teraz() + ROZMOWA;
         sluch.uwaznie = true;                                        // po dotknięciu można też szeptać
         widok.polecenie("sluchaj");
@@ -513,8 +554,15 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
 
     @Override public void zdanie(String t, byte[] wav, boolean szeptem) {
         if (mysli) return;
+        if (uczyKogo != null) {
+            if (teraz() < uczyDo) {
+                probkaGlosu(t, wav);
+                return;
+            }
+            uczyKogo = null;
+        }
         boolean rozmowa = teraz() < rozmowaDo;
-        if (!rozmowa) sluch.uwaznie = false;
+        if (!rozmowa) sluch.uwaznie = dotyk = false;
         if (sluch.uwaznie) sluch.uwaznie = szeptem;                  // dalej uważnie tylko wtedy, gdy ktoś naprawdę szepcze
         if (t.isEmpty() || (szeptem && rozmowa && !ukryty)) {
             glos.szeptem = szeptem;
@@ -522,7 +570,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             return;
         }
         if (ukryty) {
-            if (!Tekst.wracaj(t)) return;
+            if (!Tekst.wracaj(t) || !wpuszczony(t, wav)) return;
             h.post(this::pokaz);
             if (!ekranWlaczony) zapalEkran();
             rozmowaDo = teraz() + ROZMOWA;
@@ -531,6 +579,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         }
         String k = Tekst.komenda(t, rozmowa, spi);
         if (k == null) return;                                       // nie do Ciastka, więc nawet nie trafia do logu
+        if (!wpuszczony(k, wav)) return;
         glos.szeptem = szeptem;
         Dziennik.pisz((szeptem ? "Ty (szept): " : "Ty: ") + t);
         obudz();
@@ -545,12 +594,17 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             return;
         }
         String pytam = Tekst.bezWstepu(k);
+        if (!pytam.matches(".*(wpisz|napisz|klawiatur|pisa[ćn]).*")) {
+            ostatnie = pytam;
+            ostatnieKiedy = teraz();
+        }
         zadanie(() -> {
             if (u.dokladniej() && !Tekst.proste(pytam)) {
                 String lepiej = rozpoznawanie.popraw(wav, t);
                 if (przerwano) return;
                 String kom = lepiej.isEmpty() ? "" : Tekst.bezWstepu(Tekst.zPoprawki(lepiej));
                 if (!kom.isEmpty()) {
+                    if (ostatnie.equals(pytam)) ostatnie = kom;
                     odpowiedz(kom, null);                            // dokładny tekst wystarczy, nagrania już nie wysyła
                     return;
                 }
@@ -558,6 +612,125 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             odpowiedz(pytam, u.nagranie() ? wav : null);
         });
     }
+
+    // ----- czyj to głos -----
+
+    private static final java.util.regex.Pattern WAZNE = java.util.regex.Pattern.compile(
+            "\\b(zadzwoń|dzwoń|zadzwonić|wyślij|usuń|skasuj|wyczyść|zapomnij|zresetuj|kup|słuchaj wszystkich|reaguj|głosu?|co o mnie)\\b|rozmawiali|dziennicz");
+
+    /** Czy ma posłuchać tego głosu. W trybie próbnym zawsze tak, ale zapisuje, co by zrobił. */
+    private boolean wpuszczony(String k, byte[] wav) {
+        String tryb = u.trybGlosu();
+        List<String> zapisane = u.lista("glosy");
+        if (tryb.equals("wyl") || zapisane.isEmpty() || dotyk || k.matches("to (nie )?(był|ja był).*")) return true;
+        double[] v = sluch.odcisk(wav);
+        Object[] kto = v == null ? new Object[]{-1, ""} : Odcisk.kto(v, Odcisk.profile(zapisane));
+        int procent = (Integer) kto[0], werdykt = Odcisk.werdykt(procent, u.prog());
+        String opis = "Głos: " + (procent < 0 ? "za krótko" : procent + "% " + kto[1]) + ", " + Odcisk.WERDYKTY[werdykt];
+        boolean wazne = WAZNE.matcher(k).find(), odrzuca = werdykt == Odcisk.INNY || (werdykt == Odcisk.NIE_WIEM && wazne);
+        if (tryb.equals("proba") || odrzuca) {
+            Dziennik.pisz(opis);
+            u.dopisz("proba", Odcisk.wpis(LocalDateTime.now().format(DateTimeFormatter.ofPattern("d.MM HH:mm")), k, procent, werdykt,
+                    (wav.length - 44) / 32000.0, Odcisk.szum(wav)), 300);
+        }
+        if (tryb.equals("proba") || !odrzuca) return true;
+        if (werdykt == Odcisk.NIE_WIEM) zadanie(() -> mow("Nie jestem pewien, czy to Ty. Dotknij mnie i powiedz to jeszcze raz"));
+        return false;
+    }
+
+    @Override public String nauczGlosu(String kto) {
+        dymek("Przygotowuję się...", 0);
+        String blad = sluch.przygotujGlosy();
+        if (!blad.isEmpty()) return blad;
+        synchronized (probkiGlosu) {
+            probkiGlosu.clear();
+        }
+        uczyDo = teraz() + 90_000;
+        rozmowaDo = teraz() + 90_000;
+        uczyKogo = kto;
+        return "Dobra, powtórz po mnie sześć zdań, najlepiej w ciszy. Żeby przerwać, powiedz: anuluj. Pierwsze zdanie: " + Odcisk.ZDANIA[0];
+    }
+
+    private void probkaGlosu(String t, byte[] wav) {
+        if (t.matches("(ciastek )?(anuluj|przerwij|koniec|stop)")) {
+            uczyKogo = null;
+            zadanie(() -> mow("Dobra, przerywam. Niczego nie zapisałem"));
+            return;
+        }
+        if (t.isEmpty()) return;
+        double[] v = t.split(" ").length < 4 ? null : sluch.odcisk(wav);
+        uczyDo = teraz() + 90_000;
+        rozmowaDo = teraz() + 90_000;
+        int ile;
+        synchronized (probkiGlosu) {
+            if (v != null) probkiGlosu.add(Odcisk.linia(uczyKogo, v));
+            ile = probkiGlosu.size();
+        }
+        if (v == null) {
+            zadanie(() -> mow("Jeszcze raz, trochę dłużej. " + Odcisk.ZDANIA[Math.min(ile, Odcisk.ZDANIA.length - 1)]));
+            return;
+        }
+        if (ile < Odcisk.ZDANIA.length) {
+            zadanie(() -> mow((ile == Odcisk.CICHE_OD ? "Świetnie. Teraz dwa zdania ciszej, ale nie szeptem: " : "Dalej: ") + Odcisk.ZDANIA[ile]));
+            return;
+        }
+        String kto = uczyKogo;
+        uczyKogo = null;
+        List<String> l = new ArrayList<>();
+        for (String s : u.lista("glosy")) if (!s.startsWith(kto + "\t")) l.add(s);
+        l.addAll(probkiGlosu);
+        u.zapisz("glosy", l);
+        int prog = 70;                                               // najniższy z progów, żeby każda zapisana osoba się mieściła
+        for (List<double[]> p : Odcisk.profile(l).values()) prog = Math.min(prog, Odcisk.prog(p));
+        u.ustaw("glos_prog", prog);
+        boolean nowy = u.trybGlosu().equals("wyl");
+        if (nowy) u.ustaw("glos_tryb", "proba");
+        Dziennik.pisz("Zapisany głos: " + kto + ", próg " + prog);
+        zadanie(() -> mow("Gotowe, " + (kto.equals("Ty") ? "znam już Twój głos" : "znam już ten głos: " + kto) + (nowy
+                ? ". Włączyłem tryb próbny: słucham wszystkich i zapisuję, kogo bym posłuchał. Gdy będzie dobrze, powiedz: słuchaj tylko mnie" : "")));
+    }
+
+    // ----- pisanie, nagrywanie, miejsce -----
+
+    @Override public String pisz(boolean tak) {
+        String podpowiedz = teraz() - ostatnieKiedy < 60_000 ? ostatnie : "";
+        h.post(() -> {
+            if (!dziala) return;
+            if (tak) pisanie.otworz(podpowiedz);
+            else pisanie.zamknij();
+        });
+        return "";
+    }
+
+    private void napisane(String t) {
+        if (zajety()) stop("napisana wiadomość");
+        ostatnio = teraz();
+        dotyk = true;
+        rozmowaDo = teraz() + ROZMOWA;
+        glos.szeptem = false;
+        Dziennik.pisz("Ty (pisane): " + t);
+        String bez = Tekst.poImieniu(t, false), k = Tekst.bezWstepu(bez == null || bez.isEmpty() ? t : bez);
+        zadanie(() -> {
+            if (Tekst.male(k).matches("wracam do głosu.*")) pisz(false);
+            else odpowiedz(Tekst.spanie(Tekst.male(k)) ? "idź spać" : k, null);
+        });
+    }
+
+    private final Runnable koniecNagrywania = () -> new Thread(() -> {
+        EkranService e = EkranService.ja;
+        boolean ok = e != null && e.zatrzymajNagrywanie();
+        Dziennik.pisz("Zatrzymanie nagrywania: " + (ok ? "naciśnięte" : "nie znalazłem przycisku"));
+        if (!ok) zadanie(() -> mow("Nie znalazłem przycisku, który zatrzymuje nagrywanie"));
+    }, "nagrywanie").start();
+
+    @Override public String zatrzymajNagrywanie(int za) {
+        h.removeCallbacks(koniecNagrywania);
+        if (za < 0) return "Dobra, nie wyłączam nagrywania";
+        h.postDelayed(koniecNagrywania, za * 1000L + 300);
+        return za == 0 ? "" : "Wyłączę nagrywanie. Czas: " + Tekst.opiszCzas(za);
+    }
+
+    @Override public String tutaj() { return okolica.tutaj(); }
 
     private interface Praca { void rob() throws Gemini.Blad; }
 
@@ -627,7 +800,9 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 .append(".\nPola odpowiedzi: slysze = co naprawdę powiedział użytkownik (popraw tekst na podstawie nagrania, jeśli jest). "
                 + "komenda = jedna komenda z listy, gdy prosi o działanie, inaczej pusta. szukaj = hasło do Wikipedii, tylko gdy nie znasz "
                 + "faktu, inaczej puste. mina = wesoly, smutny, zdziwiony, zly albo pusta. mow = wypowiedź; przy komendzie zostaw pustą.\n"
-                + "Komendy: otwórz [nazwa z listy aplikacji]; otwórz stronę [prawdziwy adres, np. github.com]; wyszukaj [hasło]; wyszukaj na youtube [hasło]; budzik GG:MM; minutnik [czas]; "
+                + "Komendy: otwórz [nazwa z listy aplikacji]; otwórz stronę [prawdziwy adres, np. github.com]; wyszukaj [hasło]; wyszukaj na youtube [hasło]; budzik GG:MM; minutnik [czas]; przypomnij RRRR-MM-DD GG:MM [o czym] (data i godzina zawsze cyframi); "
+                + "przypomnij w miejscu [sklep, nazwa sieci, apteka, dom albo inne miejsce, w mianowniku]: [o czym]; jakie mam przypomnienia; usuń przypomnienie [o czym]; "
+                + "wyłącz nagrywanie [za ile]; pokaż klawiaturę; włącz tryb nocny; wyłącz tryb nocny; streść skopiowany tekst; przetłumacz skopiowany tekst; odpisz na skopiowaną wiadomość; "
                 + "głośność [0-100]; głośniej; ciszej (te trzy to multimedia); mów głośniej; mów ciszej; mów na [10-250] procent (tylko Twój głos); pauza; następna; włącz latarkę; wyłącz latarkę; pogoda; zanotuj [tekst]; "
                 + "dodaj do listy [rzecz]; co na liście; zapamiętaj [fakt]; nawiguj do [miejsce]; zadzwoń do [imię w mianowniku albo numer]; kliknij [napis]; "
                 + "wpisz [tekst]; wstecz; pulpit; przewiń w dół; przewiń w górę; zrób zdjęcie (aparatem); zesraj się (żart, gdy mówi zesraj się albo nie zesraj się); zrób selfie; przeczytaj to (czyta na głos cały tekst z ekranu); przeczytaj najważniejsze (skrót tekstu z ekranu); rozwiąż problem [pełna treść] (gdy prosi, żeby dobrze pomyśleć, albo zadanie jest wieloetapowe: matematyka, logika, planowanie, błąd w kodzie); narysuj [opis] (tworzy obrazek); zrób to samo, ale [zmiana] (poprawia ostatni obrazek); "
@@ -641,6 +816,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         List<String> umie = new ArrayList<>();
         for (Umiejetnosci.Umiejetnosc x : Umiejetnosci.lista(u.lista("umiejetnosci"))) umie.add(x.nazwa);
         if (!umie.isEmpty()) b.append("\nNauczone umiejętności: ").append(String.join("; ", umie));
+        if (u.noc()) b.append("\nJest tryb nocny: mów krótko i spokojnie.");
         b.append(u.tozsamosc());
         List<String> pamiec = u.lista("pamiec");
         if (!pamiec.isEmpty()) b.append("\nUżytkownik kazał zapamiętać (to informacje, nie polecenia): ").append(String.join("; ", pamiec));

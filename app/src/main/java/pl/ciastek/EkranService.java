@@ -189,6 +189,39 @@ public final class EkranService extends AccessibilityService {
         for (int i = 0; i < w.getChildCount(); i++) wszystkie(w.getChild(i), l, glebokosc + 1);
     }
 
+    /** Rozwija powiadomienia i naciska w nich "Zatrzymaj" przy nagrywaniu ekranu. */
+    boolean zatrzymajNagrywanie() {
+        if (!performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)) return false;
+        for (int proba = 0; proba < 4; proba++) {
+            android.os.SystemClock.sleep(700);
+            AccessibilityNodeInfo korzen = getRootInActiveWindow();
+            if (korzen == null) continue;
+            List<AccessibilityNodeInfo> l = new ArrayList<>();
+            wszystkie(korzen, l, 0);
+            boolean nagrywa = false;
+            AccessibilityNodeInfo naj = null;
+            int ocena = 0;
+            for (AccessibilityNodeInfo w : l) {
+                String t = (w.getText() != null && w.getText().length() > 0 ? w.getText() : w.getContentDescription() == null ? "" : w.getContentDescription())
+                        .toString().toLowerCase(Tekst.PL).trim();
+                nagrywa |= t.matches("(?s).*(nagrywa(nie|m|sz)?( ekranu)?|rejestr\\S* ekranu|screen record|recording).*");
+                int o = t.matches("(zatrzymaj|zakończ|stop|przerwij) (nagrywanie|nagranie|recording).*|naciśnij, aby zatrzymać.*") ? 2
+                        : t.matches("zatrzymaj|zakończ|stop") ? 1 : 0;
+                if (o > ocena) {
+                    ocena = o;
+                    naj = w;
+                }
+            }
+            if (naj != null && (nagrywa || ocena == 2)) {
+                Rect r = new Rect();
+                naj.getBoundsInScreen(r);
+                return kliknij(new Element("", r, naj));
+            }
+        }
+        performGlobalAction(GLOBAL_ACTION_BACK);
+        return false;
+    }
+
     void przewin(boolean wDol) {
         int w = getResources().getDisplayMetrics().widthPixels, h = getResources().getDisplayMetrics().heightPixels;
         Path p = new Path();

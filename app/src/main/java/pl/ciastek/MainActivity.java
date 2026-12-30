@@ -150,6 +150,76 @@ public final class MainActivity extends Activity {
         przelacznik(k, "Wysyłaj nagranie pytania do Gemini, wtedy lepiej rozumie", u.nagranie(), v -> u.ustaw("nagranie", v));
         suwak(k, "cisza", 8, 30, u.cisza(), v -> "Czeka po zdaniu: " + v / 10 + "," + v % 10 + " s");
 
+        k = karta("Kto mówi");
+        tekst(k, "Ciastek może słuchać tylko Ciebie. Najpierw nagraj 6 zdań. To wygoda, a nie zabezpieczenie: ktoś z podobnym głosem może przejść. "
+                + "Nagrań nie zapisuje, tylko liczby opisujące głos, i zostają one w telefonie.", 14, false);
+        android.widget.RadioGroup rg = new android.widget.RadioGroup(this);
+        String[][] tryby = {{"wyl", "Wyłączone: słucha wszystkich"}, {"proba", "Tryb próbny: słucha wszystkich i zapisuje raport"}, {"wl", "Włączone: słucha tylko zapisanych osób"}};
+        for (int i = 0; i < tryby.length; i++) {
+            android.widget.RadioButton rb = new android.widget.RadioButton(this);
+            rb.setId(i + 1);
+            rb.setText(tryby[i][1]);
+            rb.setTextSize(15);
+            rb.setTextColor(BRAZ);
+            rb.setMinHeight(dp(44));
+            rb.setButtonTintList(ColorStateList.valueOf(CZERWONY));
+            rg.addView(rb);
+            if (u.trybGlosu().equals(tryby[i][0])) rg.check(i + 1);
+        }
+        rg.setOnCheckedChangeListener((g, id) -> {
+            if (id < 1) return;
+            if (id > 1 && u.lista("glosy").isEmpty()) {
+                Toast.makeText(this, "Najpierw nagraj swój głos", Toast.LENGTH_LONG).show();
+                g.check(1);
+                return;
+            }
+            u.ustaw("glos_tryb", tryby[id - 1][0]);
+        });
+        k.addView(rg);
+        przycisk(k, "Nagraj mój głos", v -> nagrajGlos("Ty"));
+        przycisk(k, "Dodaj drugą osobę", v -> {
+            EditText imie = new EditText(this);
+            imie.setHint("Imię, np. Brat");
+            new android.app.AlertDialog.Builder(this).setTitle("Kogo dodać?").setView(imie).setPositiveButton("Dalej", (d, n) -> {
+                String i = imie.getText().toString().trim();
+                if (!i.isEmpty()) nagrajGlos(i);
+            }).setNegativeButton("Anuluj", null).show();
+        });
+        suwak(k, "glos_prog", 25, 85, u.prog(), v -> "Jak ostro sprawdza: " + v + "% (mniej = luźniej)");
+        przycisk(k, "Raport z trybu próbnego", v -> {
+            String r = Odcisk.raport(u.lista("proba"), u.prog());
+            new android.app.AlertDialog.Builder(this).setTitle("Raport").setMessage(r).setPositiveButton("Zamknij", null)
+                    .setNeutralButton("Wyślij", (d, n) -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_SUBJECT, "raport głosu").putExtra(Intent.EXTRA_TEXT, r), "Wyślij raport")))
+                    .setNegativeButton("Wyczyść", (d, n) -> u.zapisz("proba", new java.util.ArrayList<>())).show();
+        });
+        przycisk(k, "Usuń zapisane głosy", v -> new android.app.AlertDialog.Builder(this).setMessage("Usunąć wszystkie zapisane głosy?")
+                .setPositiveButton("Usuń", (d, n) -> {
+                    u.zapisz("glosy", new java.util.ArrayList<>());
+                    rg.check(1);
+                }).setNegativeButton("Zostaw", null).show());
+
+        k = karta("Przypomnienia");
+        tekst(k, "Powiedz „przypomnij mi jutro o 8 o plecaku” albo „jak będę w sklepie, przypomnij o mleku”. Lokalizacja działa tylko, gdy czeka przypomnienie "
+                + "o miejscu, i tylko, gdy Ciastek jest włączony (może być ukryty). Sklepów szuka w mapie OpenStreetMap, której wysyła przybliżone położenie.", 14, false);
+        przycisk(k, "Pokaż przypomnienia", v -> {
+            java.util.List<Miejsca.Wpis> l = Przypomnienia.lista(u);
+            l.removeIf(w -> !w.czeka());
+            String[] n = new String[l.size()];
+            for (int i = 0; i < n.length; i++) n[i] = Przypomnienia.opis(l.get(i));
+            android.app.AlertDialog.Builder okno = new android.app.AlertDialog.Builder(this).setTitle(n.length == 0 ? "Nic nie czeka" : "Dotknij, żeby usunąć")
+                    .setPositiveButton("Zamknij", null);
+            if (n.length > 0) okno.setItems(n, (d, i) -> new android.app.AlertDialog.Builder(this).setMessage("Usunąć: " + n[i] + "?")
+                    .setPositiveButton("Usuń", (d2, x) -> Przypomnienia.usun(this, u, l.get(i).id)).setNegativeButton("Zostaw", null).show());
+            okno.show();
+        });
+
+        k = karta("Tryb nocny");
+        tekst(k, "Mówi dużo ciszej, krócej i sam nie spaceruje. Działa też „włącz tryb nocny”.", 14, false);
+        przelacznik(k, "Włączaj sam o wybranych godzinach", u.p.getBoolean("noc_sam", false), v -> u.ustaw("noc_sam", v));
+        suwak(k, "noc_od", 18, 23, u.p.getInt("noc_od", 22), v -> "Od " + v + ":00");
+        suwak(k, "noc_do", 4, 11, u.p.getInt("noc_do", 7), v -> "Do " + v + ":00");
+
         k = karta("Głos");
         TextView ktory = tekst(k, "Klikaj, aż trafisz na głos, który Ci pasuje. Męskie i damskie są wymieszane.", 14, false);
         przycisk(k, "Następny głos", v -> ktory.setText(glos.nastepny()));
@@ -264,6 +334,14 @@ public final class MainActivity extends Activity {
     private void mikrofon() {
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}, 1);
         else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+    }
+
+    private void nagrajGlos(String kto) {
+        if (!CiastekService.dziala) {
+            Toast.makeText(this, "Najpierw włącz Ciastka", Toast.LENGTH_LONG).show();
+            return;
+        }
+        startService(new Intent(this, CiastekService.class).setAction(CiastekService.NAUKA_GLOSU).putExtra("kto", kto));
     }
 
     private void przelacz() {
