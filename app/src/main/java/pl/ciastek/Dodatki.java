@@ -189,6 +189,8 @@ final class Dodatki {
         Matcher m = Pattern.compile("(?iu)(?:na|w) (?:moim )?(?:kompie|komputerze|pececie|pc)[ ,:]+(.+)|(?:powiedz|każ|przekaż) (?:komputerowi|kompowi)[ ,:]+(?:żeby |aby )?(.+)"
                 + "|(.+?),? (?:na|w) (?:moim )?(?:kompie|komputerze|pececie)").matcher(oryg.trim().replaceAll("[.!?]+$", ""));
         if (m.matches()) return m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3);
+        if (k.matches("(co|zobacz co|powiedz co|sprawdź co) (jest|widać|mam|się dzieje) na ekranie (mojego )?(komputera|kompa|peceta)"))
+            return "co jest na ekranie";
         m = Pattern.compile("(wyłącz|zablokuj|zrestartuj|uruchom ponownie|wycisz|ścisz|podgłośnij|podgłoś) (?:mój )?(?:komputer|kompa|peceta)").matcher(k);
         if (!m.matches()) return null;
         return m.group(1).equals("ścisz") ? "ciszej" : m.group(1).startsWith("podgł") ? "głośniej" : m.group(1).equals("wycisz") ? "wycisz" : m.group(1).equals("zablokuj") ? "zablokuj" : m.group(1) + " komputer";
