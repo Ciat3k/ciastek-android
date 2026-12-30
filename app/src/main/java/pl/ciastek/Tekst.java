@@ -263,7 +263,7 @@ final class Tekst {
 
     /** Komendy, w których liczy się każde słowo, więc lepiej, żeby nagrania posłuchało AI. */
     static boolean swobodne(String k) {
-        return k.matches("(wyszukaj|szukaj|znajdź|zanotuj|zapisz|zapamiętaj|wpisz|kliknij|naciśnij|dotknij|zadzwoń|dzwoń|dodaj|odhacz|skreśl|"
+        return Umiejetnosci.nauka(k) != null || k.matches("(zmień umiejętność|wyszukaj|szukaj|znajdź|zanotuj|zapisz|zapamiętaj|wpisz|kliknij|naciśnij|dotknij|zadzwoń|dzwoń|dodaj|odhacz|skreśl|"
                 + "nawiguj|prowadź|przypomnij|minutnik|budzik|ustaw budzik|otwórz stronę|wejdź na stronę)( .*)?");
     }
 

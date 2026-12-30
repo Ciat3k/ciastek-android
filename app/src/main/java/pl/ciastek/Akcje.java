@@ -51,6 +51,9 @@ final class Akcje {
         String czytaj(String jak) throws Gemini.Blad;
         String rozwiaz(String problem) throws Gemini.Blad;
         String narysuj(String opis, boolean zmiana) throws Gemini.Blad;
+        /** stara = umiejętność do zmiany albo null. */
+        String naucz(String czego, Umiejetnosci.Umiejetnosc stara) throws Gemini.Blad;
+        String wykonajUmiejetnosc(Umiejetnosci.Umiejetnosc co, int od) throws Gemini.Blad;
     }
 
     /** Zwracane, gdy Ciastek nie zna komendy. */
@@ -224,9 +227,11 @@ final class Akcje {
                     ? "Jasne, z przyjemnością!" : ch.equals("szalony") ? "Juhuu! Czekolada w mózgu, startujemy!" : "Dobra, wracam do normalności";
         }
         if (k.matches("(co|w czym) .*(umiesz|potrafisz|pomóc|możesz (dla mnie )?zrobić).*|pomoc|jakie (masz|znasz) (funkcje|komendy).*"))
-            return "Czytam na głos, rozwiązuję trudne problemy, rysuję obrazki, otwieram aplikacje, dzwonię, szukam w internecie i na YouTube, ustawiam minutnik, budzik i głośność, włączam latarkę, "
+            return "Uczę się nowych rzeczy, gdy powiesz: naucz się. Czytam na głos, rozwiązuję trudne problemy, rysuję obrazki, otwieram aplikacje, dzwonię, szukam w internecie i na YouTube, ustawiam minutnik, budzik i głośność, włączam latarkę, "
                     + "zapisuję notatki i listy, sprawdzam pogodę, a gdy pozwolisz, patrzę na ekran i klikam. I tańczę!";
 
+        String nauka = nauka(k, oryg);
+        if (nauka != NIE_ZNAM) return nauka;
         String czyta = Tekst.czytanie(k);
         if (czyta != null && (!czyta.matches("dalej|powtorz") || ciastek.czytal())) {
             if (czyta.matches("czytaj|odnowa|najwazniejsze") && ekran() == null) return bezEkranu();
@@ -252,6 +257,68 @@ final class Akcje {
         String z = zapiski(k, oryg);
         if (z != NIE_ZNAM) return z;
         return telefon(k);
+    }
+
+    /** Wykonywany jest krok umiejętności, więc nie szuka kolejnej umiejętności. */
+    boolean wUmiejetnosci;
+
+    private String nauka(String k, String oryg) throws Gemini.Blad {
+        if (wUmiejetnosci) return NIE_ZNAM;
+        List<Umiejetnosci.Umiejetnosc> znane = Umiejetnosci.lista(u.lista("umiejetnosci"));
+        Matcher m = Pattern.compile("(zmień|popraw|zapomnij|usuń|skasuj|opisz|co robi) umiejętno\\S+\\s+(.+)").matcher(k);
+        if (m.matches()) {
+            String co = m.group(1), reszta = m.group(2), zmiana = "";
+            Umiejetnosci.Umiejetnosc x = Umiejetnosci.znajdz(znane, "umiejętność " + reszta.split(":")[0].trim());
+            if (x != null && reszta.contains(":")) zmiana = reszta.substring(reszta.indexOf(':') + 1).trim();
+            if (x == null) for (Umiejetnosci.Umiejetnosc y : znane)          // nazwa i zmiana jednym ciągiem
+                if (reszta.startsWith(Tekst.male(y.nazwa)) && (x == null || y.nazwa.length() > x.nazwa.length())) {
+                    x = y;
+                    zmiana = reszta.substring(Tekst.male(y.nazwa).length()).replaceFirst("^[\\s,]+", "");
+                }
+            if (x == null) return "Nie znam takiej umiejętności";
+            if (co.equals("opisz") || co.equals("co robi")) return x.nazwa + ": " + x.opis();
+            if (co.equals("zmień") || co.equals("popraw")) return ciastek.naucz(zmiana, x);
+            String nazwa = x.nazwa;
+            return potwierdz("Zapomnieć umiejętność " + nazwa + "?", () -> {
+                usunUmiejetnosc(u, nazwa);
+                return "Zapomniana";
+            });
+        }
+        if (k.matches("((pokaż|powiedz|wymień)( mi)?,? )?(czego się (już )?nauczyłeś|((jakie|swoje|nauczone|moje) )*umiejętności( masz| znasz)?)")) {
+            if (znane.isEmpty()) return "Jeszcze niczego. Powiedz: naucz się, i czego";
+            List<String> n = new ArrayList<>();
+            for (Umiejetnosci.Umiejetnosc x : znane.subList(Math.max(0, znane.size() - 10), znane.size())) n.add(x.nazwa);
+            return "Nauczyłem się: " + String.join(", ", n);
+        }
+        if (k.matches("czego (jeszcze )?nie umiesz|(pokaż|co jest w) (mi )?brak\\S*")) {
+            List<String> b = u.lista("braki");
+            return b.isEmpty() ? "Na razie nic mi nie brakuje" : "Ostatnio nie umiałem: " + String.join("; ", Tozsamosc.koniec(b, 3));
+        }
+        if (k.matches(".*\\bdziennicz(ek|ka|ku|kiem)\\b.*")) {
+            List<String> d = u.lista("dziennik");
+            if (k.matches("(wyczyść|usuń|skasuj|zapomnij).*")) return potwierdz("Usunąć cały mój dzienniczek?", () -> {
+                u.zapisz("dziennik", new ArrayList<>());
+                return "Usunięty";
+            });
+            if (d.isEmpty()) return u.rozwoj() ? "Jeszcze pusty. Piszę w nim po naszych rozmowach" : "Dzienniczek jest wyłączony w ustawieniach";
+            return "Ostatnie wpisy. " + String.join(" ", Tozsamosc.koniec(d, 3));
+        }
+        if (u.rozwoj() && k.matches("jaki (masz|jest twój)( teraz)? charakter")) return Tozsamosc.oSobie(u.cechy());
+        if (k.matches("(zresetuj|wyzeruj|zacznij od nowa) ((swój|swoją|twój|twoją) )?(charakter|osobowość|tożsamość)"))
+            return potwierdz("Zacząć moją osobowość od nowa? Dzienniczek i charakter przepadną.", () -> {
+                u.nowaTozsamosc();
+                return "Zaczynam od nowa. Cześć, jestem Ciastek!";
+            });
+        String czego = Umiejetnosci.nauka(oryg);
+        if (czego != null) return ciastek.naucz(czego, null);
+        Umiejetnosci.Umiejetnosc x = Umiejetnosci.znajdz(znane, k);
+        return x == null ? NIE_ZNAM : ciastek.wykonajUmiejetnosc(x, 0);
+    }
+
+    static void usunUmiejetnosc(Ustawienia u, String nazwa) {
+        List<String> l = new ArrayList<>();
+        for (Umiejetnosci.Umiejetnosc x : Umiejetnosci.lista(u.lista("umiejetnosci"))) if (!x.nazwa.equalsIgnoreCase(nazwa)) l.add(x.linia());
+        u.zapisz("umiejetnosci", l);
     }
 
     private String ekran(String k, String oryg) throws Gemini.Blad {
@@ -390,7 +457,7 @@ final class Akcje {
     }
 
     static void zapomnijRozmowy(Ustawienia u) {
-        for (String l : new String[]{"rozmowy", "historia", "nowe"}) u.zapisz(l, new ArrayList<>());
+        for (String l : new String[]{"rozmowy", "historia", "nowe", "dziennik", "zdania"}) u.zapisz(l, new ArrayList<>());
     }
 
     private String telefon(String k) {

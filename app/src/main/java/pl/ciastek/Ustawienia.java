@@ -27,6 +27,8 @@ final class Ustawienia {
     String glos() { return p.getString("glos", ""); }
     boolean zgaszony() { return p.getBoolean("zgaszony", false); }
     boolean rozmowy() { return p.getBoolean("rozmowy", true); }
+    /** Prowadzi dzienniczek, a jego charakter powoli się zmienia. */
+    boolean rozwoj() { return p.getBoolean("rozwoj", true); }
     boolean ukrywanie() { return p.getBoolean("ukrywanie", true); }
     boolean dokladniej() { return p.getBoolean("dokladniej", true); }
     boolean spacer() { return p.getBoolean("spacer", false); }
@@ -46,6 +48,29 @@ final class Ustawienia {
         l.add(co.replace('\n', ' '));
         while (l.size() > najwyzej) l.remove(0);
         zapisz(nazwa, l);
+    }
+
+    /** Za pierwszym razem losuje upodobania i charakter, więc każdy Ciastek jest trochę inny. */
+    void upewnijTozsamosc() {
+        if (!p.getString("toz_cechy", "").isEmpty()) return;
+        java.util.Random r = new java.util.Random();
+        p.edit().putString("toz_cechy", Tozsamosc.losoweCechy(r)).putString("toz_lubi", Tozsamosc.losowe(r))
+                .putString("toz_od", java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("d.MM.yyyy"))).apply();
+    }
+
+    String cechy() {
+        upewnijTozsamosc();
+        return p.getString("toz_cechy", "");
+    }
+
+    String tozsamosc() {
+        if (!rozwoj()) return "";
+        return Tozsamosc.opis(p.getString("toz_od", "dziś"), p.getString("toz_lubi", ""), cechy(), lista("zdania"), lista("dziennik"));
+    }
+
+    void nowaTozsamosc() {
+        p.edit().remove("toz_cechy").remove("toz_lubi").remove("toz_od").remove("l_zdania").remove("l_dziennik").apply();
+        upewnijTozsamosc();
     }
 
     static String opisCharakteru(String c) {

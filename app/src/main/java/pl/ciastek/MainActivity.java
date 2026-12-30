@@ -164,6 +164,45 @@ public final class MainActivity extends Activity {
         przelacznik(k, "Czasem sam spaceruje po dole ekranu", u.spacer(), v -> u.ustaw("spacer", v));
         przelacznik(k, "Dymek z tekstem", u.dymek(), v -> u.ustaw("dymek", v));
 
+        k = karta("Umiejętności");
+        tekst(k, "Powiedz: „naucz się…” albo „jak powiem dobranoc, to ścisz telefon i ustaw budzik na siódmą”. Ciastek ułoży to z tego, co umie, opisze i zapyta, "
+                + "czy dodać.", 14, false);
+        przycisk(k, "Pokaż umiejętności", v -> {
+            java.util.List<Umiejetnosci.Umiejetnosc> l = Umiejetnosci.lista(u.lista("umiejetnosci"));
+            if (l.isEmpty()) {
+                new android.app.AlertDialog.Builder(this).setTitle("Umiejętności").setMessage("Jeszcze niczego się nie nauczył.").setPositiveButton("Zamknij", null).show();
+                return;
+            }
+            String[] nazwy = new String[l.size()];
+            for (int i = 0; i < nazwy.length; i++) nazwy[i] = l.get(i).nazwa;
+            new android.app.AlertDialog.Builder(this).setTitle("Umiejętności").setItems(nazwy, (d, i) -> new android.app.AlertDialog.Builder(this)
+                    .setTitle(nazwy[i]).setMessage("Uruchamia się na: " + String.join(", ", l.get(i).zwroty) + "\n\nKroki:\n" + String.join("\n", l.get(i).kroki))
+                    .setPositiveButton("Zamknij", null).setNegativeButton("Usuń", (d2, n) -> Akcje.usunUmiejetnosc(u, nazwy[i])).show())
+                    .setPositiveButton("Zamknij", null).show();
+        });
+        przycisk(k, "Czego jeszcze nie umie", v -> {
+            java.util.List<String> b = u.lista("braki");
+            java.util.Collections.reverse(b);
+            String t = b.isEmpty() ? "Na razie pusto." : String.join("\n", b);
+            new android.app.AlertDialog.Builder(this).setTitle("Czego nie umie").setMessage(t).setPositiveButton("Zamknij", null)
+                    .setNeutralButton("Kopiuj", (d, n) -> ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                            .setPrimaryClip(android.content.ClipData.newPlainText("braki", t)))
+                    .setNegativeButton("Wyczyść", (d, n) -> u.zapisz("braki", new java.util.ArrayList<>())).show();
+        });
+
+        k = karta("Charakter i dzienniczek");
+        tekst(k, "Ma swoje ulubione rzeczy i pisze dzienniczek po rozmowach. Jego charakter powoli się zmienia, zależnie od tego, jak go traktujesz. "
+                + "Wszystko zostaje w telefonie, a do Gemini idzie krótki opis razem z pytaniem.", 14, false);
+        przelacznik(k, "Niech się rozwija (działa z pamięcią rozmów)", u.rozwoj(), v -> u.ustaw("rozwoj", v));
+        przycisk(k, "Zajrzyj do dzienniczka", v -> {
+            java.util.List<String> d = u.lista("dziennik");
+            java.util.Collections.reverse(d);
+            new android.app.AlertDialog.Builder(this).setTitle("Dzienniczek Ciastka").setMessage(Tozsamosc.oSobie(u.cechy()) + ".\n\n"
+                    + (d.isEmpty() ? "Nie ma jeszcze żadnego wpisu." : String.join("\n\n", d))).setPositiveButton("Zamknij", null).show();
+        });
+        przycisk(k, "Zacznij od nowa", v -> new android.app.AlertDialog.Builder(this).setMessage("Usunąć dzienniczek i wylosować nowy charakter?")
+                .setPositiveButton("Usuń", (d, n) -> u.nowaTozsamosc()).setNegativeButton("Zostaw", null).show());
+
         k = karta("Pamięć rozmów");
         tekst(k, "Po rozmowie Gemini robi krótkie streszczenie, a Ciastek zapisuje je w telefonie i dołącza do następnych pytań.", 14, false);
         przelacznik(k, "Pamiętaj, o czym rozmawialiśmy", u.rozmowy(), v -> u.ustaw("rozmowy", v));
@@ -174,7 +213,7 @@ public final class MainActivity extends Activity {
                     + (r.isEmpty() ? "Nie ma jeszcze żadnej zapisanej rozmowy." : "Rozmowy:\n" + String.join("\n\n", r));
             new android.app.AlertDialog.Builder(this).setTitle("Pamięć Ciastka").setMessage(t).setPositiveButton("Zamknij", null).show();
         });
-        przycisk(k, "Usuń zapisane rozmowy", v -> new android.app.AlertDialog.Builder(this).setMessage("Usunąć wszystkie zapisane rozmowy?")
+        przycisk(k, "Usuń zapisane rozmowy", v -> new android.app.AlertDialog.Builder(this).setMessage("Usunąć wszystkie zapisane rozmowy? Zniknie też dzienniczek.")
                 .setPositiveButton("Usuń", (d, n) -> Akcje.zapomnijRozmowy(u)).setNegativeButton("Zostaw", null).show());
 
         k = karta("Ostatnio zrobione");
