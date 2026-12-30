@@ -25,11 +25,7 @@ final class Dziennik {
     static synchronized void otworz(Context c) {
         if (plik != null) return;
         plik = new File(c.getFilesDir(), "latest.log");
-        if (plik.length() > 300_000) {
-            File stary = new File(c.getFilesDir(), "poprzedni.log");
-            stary.delete();
-            plik.renameTo(stary);
-        }
+        nowyDzien();
         final Thread.UncaughtExceptionHandler dalej = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((w, e) -> {
             StringWriter s = new StringWriter();
@@ -39,11 +35,31 @@ final class Dziennik {
         });
     }
 
+    /** Każdy dzień ma własny log, żeby wysyłany nie ciągnął się od pierwszego uruchomienia. */
+    private static void nowyDzien() {
+        SimpleDateFormat dzien = new SimpleDateFormat("yyyyMMdd", Locale.US);
+        if (!plik.exists() || plik.length() < 300_000 && dzien.format(new Date(plik.lastModified())).equals(dzien.format(new Date())) && !bezDat()) return;
+        File stary = new File(plik.getParentFile(), "poprzedni.log");
+        stary.delete();
+        plik.renameTo(stary);
+    }
+
+    /** Log sprzed wersji 1.0.31 nie miał dat. */
+    private static boolean bezDat() {
+        try (FileInputStream in = new FileInputStream(plik)) {
+            byte[] b = new byte[4];
+            return in.read(b) == 4 && b[3] == ':';
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     static synchronized void pisz(String co) {
         Log.i("Ciastek", co);
         if (plik == null) return;
+        nowyDzien();
         try (Writer w = new OutputStreamWriter(new FileOutputStream(plik, true), StandardCharsets.UTF_8)) {
-            w.write("[" + new SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(new Date()) + "] " + co + "\n");
+            w.write("[" + new SimpleDateFormat("dd.MM HH:mm:ss", Locale.US).format(new Date()) + "] " + co + "\n");
         } catch (IOException ignored) {
             // brak miejsca na log nie może zepsuć reszty
         }
