@@ -181,9 +181,9 @@ public final class MainActivity extends Activity {
                     .setPositiveButton("Zamknij", null).show();
         });
         przycisk(k, "Czego jeszcze nie umie", v -> {
-            java.util.List<String> b = u.lista("braki");
-            java.util.Collections.reverse(b);
-            String t = b.isEmpty() ? "Na razie pusto." : String.join("\n", b);
+            java.util.List<String> braki = u.lista("braki");
+            java.util.Collections.reverse(braki);
+            String t = braki.isEmpty() ? "Na razie pusto." : String.join("\n", braki);
             new android.app.AlertDialog.Builder(this).setTitle("Czego nie umie").setMessage(t).setPositiveButton("Zamknij", null)
                     .setNeutralButton("Kopiuj", (d, n) -> ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
                             .setPrimaryClip(android.content.ClipData.newPlainText("braki", t)))
