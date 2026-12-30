@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 28 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 29 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -80,7 +80,7 @@ ZAGADUJE = "rzadko"         # wcale, rzadko (do 2 razy dziennie) albo czesciej (
 ZAGADUJE_GLOSEM = False     # inaczej tylko dymek
 WIDZET_ZEGAR = WIDZET_MUZYKA = WIDZET_LISTA = WIDZET_KOMPUTER = False
 WIDZET_ROZMIAR = 115        # w procentach
-MOTYW_IKONY = MOTYW_KURSOR = MOTYW_OKNA = True        # czy motyw zmienia tez foldery z koszem, kursor i ozdabia okna folderow
+MOTYW_IKONY = MOTYW_KURSOR = MOTYW_OKNA = MOTYW_RUCH = True        # czy motyw zmienia tez foldery z koszem, kursor i ozdabia okna folderow
 MOTYW = ""                  # wyglad Windowsa: "" (nie ruszaj), "auto" (zmienia sie na swieta), "zwykly", "swieta", "sylwester", "halloween", "urodziny"
 AKTUALIZACJE = True         # raz dziennie sprawdza nowa wersje na GitHubie, pobiera dopiero po Twoim "tak"
 LIMIT_GRANIA = 0            # po ilu minutach grania przypomnic o przerwie, 0 = nigdy
@@ -617,7 +617,7 @@ W_PANELU = {
     "WYSYLAJ_NAGRANIE": lambda v: isinstance(v, bool), "SLUCHAWKI": lambda v: isinstance(v, bool),
     "PAMIEC_ROZMOW": lambda v: isinstance(v, bool), "ROZWOJ": lambda v: isinstance(v, bool),
     **{n: (lambda v: isinstance(v, bool)) for n in ("KARTA", "KARTA_MOWA", "KARTA_OBRAZKI", "KARTA_ROZMOWA", "KARTA_GRY", "KOPIE_PROJEKTOW", "ZAGADUJE_GLOSEM", "WIDZET_ZEGAR",
-                                                      "WIDZET_MUZYKA", "WIDZET_LISTA", "WIDZET_KOMPUTER", "MOTYW_IKONY", "MOTYW_KURSOR", "MOTYW_OKNA", "OSTRZEGA_DYSK", "LACZENIE",
+                                                      "WIDZET_MUZYKA", "WIDZET_LISTA", "WIDZET_KOMPUTER", "MOTYW_IKONY", "MOTYW_KURSOR", "MOTYW_OKNA", "MOTYW_RUCH", "OSTRZEGA_DYSK", "LACZENIE",
                                                       "POWIADOMIENIA_NA_TELEFON", "AKTUALIZACJE")},
     "MOTYW": lambda v: v in ("", "auto", "zwykly", "swieta", "sylwester", "halloween", "urodziny"),
     "WIDZET_ROZMIAR": lambda v: isinstance(v, (int, float)) and 70 <= v <= 150,
@@ -1289,6 +1289,7 @@ def pilnuj_okien():
     """Snieg, polewa albo lampki na oknach folderow, takie jak wlaczony motyw."""
     global _okna, _okna_wersja
     chce = _motyw_jest.split()[0] if MOTYW and MOTYW_OKNA and _motyw_jest and (FOLDER / "okna.py").exists() and (FOLDER / "motyw_dane.txt").exists() else ""
+    chce = chce and chce + ("" if MOTYW_RUCH else " bez_ruchu")
     dziala = _okna is not None and _okna.poll() is None
     if chce == _okna_wersja and (dziala or not chce):
         return
@@ -1303,7 +1304,7 @@ def pilnuj_okien():
     _okna_wersja, _okna = chce, None
     if chce:
         with open(TEMP / "ciastek_okna.log", "w", encoding="utf-8") as log:
-            _okna = subprocess.Popen([sys.executable, str(FOLDER / "okna.py"), chce, str(os.getpid())], creationflags=BEZ_OKNA, stderr=log)
+            _okna = subprocess.Popen([sys.executable, str(FOLDER / "okna.py"), chce.split()[0], str(os.getpid()), *chce.split()[1:]], creationflags=BEZ_OKNA, stderr=log)
 
 
 _motyw_jest, _motyw_do = None, 0            # ktory motyw jest wlaczony i do kiedy nie probowac znowu po bledzie
@@ -1333,7 +1334,7 @@ def pilnuj_motywu():
     chce = chce and " ".join([chce, *opcje, str(motyw.RYSUNEK)])         # zmiana opcji albo nowsze obrazy tez wlaczaja motyw od nowa
     if chce == _motyw_jest and (wlaczony or not chce):
         if chce and MOTYW_IKONY and sys.platform == "win32":
-            motyw.ubierz_foldery()          # nowe foldery na pulpicie
+            motyw.ubierz_foldery(chce.split()[0])          # nowe foldery na pulpicie
         return
     w = subprocess.run([sys.executable, str(FOLDER / "motyw.py"), *(chce.split()[:-1] or ["wylacz"])], capture_output=True, timeout=180, creationflags=BEZ_OKNA)
     if w.returncode:

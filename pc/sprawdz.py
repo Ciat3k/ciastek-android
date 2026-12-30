@@ -126,7 +126,9 @@ print("fioletowe:", f)
 zwykly_uzytkownik()
 nowy = Path.home() / "Desktop/Nowy pozniej"
 nowy.mkdir()
-print("nowy folder:", motyw.ubierz_foldery(), kolory(str(nowy)))
+print("nowy folder:", motyw.ubierz_foldery("zwykly"), kolory(str(nowy)))
+print("na halloween:", motyw.ubierz_foldery("halloween"), kolory(str(nowy)), "| drugi raz:", motyw.ubierz_foldery("halloween"))
+assert "folder_halloween" in motyw.nasz(nowy / "desktop.ini")
 assert (nowy / "desktop.ini").exists()
 w = subprocess.run([sys.executable, str(FOLDER / "motyw.py"), "zwykly", "bez_ikon", "bez_kursora"], capture_output=True, timeout=180)
 time.sleep(2)
@@ -146,7 +148,7 @@ for x in (PROBNY, ZPLIKIEM, nowy):
 import ctypes  # noqa: E402
 import base64  # noqa: E402
 u = ctypes.windll.user32
-u.FindWindowW.restype = ctypes.c_void_p
+u.FindWindowW.restype = u.GetForegroundWindow.restype = ctypes.c_void_p
 def pokaz(nazwa, o, szer=900):
     b = io.BytesIO()
     o.resize((szer, round(o.height * szer / o.width))).save(b, "JPEG", quality=62)
@@ -172,6 +174,11 @@ for wersja in ("swieta", "zwykly", "halloween", "sylwester", "urodziny"):
     print(wersja, "roznica", roz, "zyje", p.poll() is None)
     assert p.poll() is None and roz, p.stderr.read().decode("utf-8", "replace")[-1500:]
     pokaz(wersja, o.crop((60, 60, 940, 260)))
+    u.SetForegroundWindow(ctypes.c_void_p(h))
+    time.sleep(1)
+    a = kadr().crop((70, 60, 930, 180))
+    time.sleep(.7)
+    print(wersja, "ruch:", ImageChops.difference(a, kadr().crop((70, 60, 930, 180))).getbbox(), "na wierzchu:", u.GetForegroundWindow() == h)
     if wersja == "swieta":
         u.SetWindowPos(ctypes.c_void_p(h), None, 40, 300, 600, 300, 0x40)        # przesuniete i zwezone
         time.sleep(1)
