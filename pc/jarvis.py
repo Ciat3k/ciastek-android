@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 23 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 24 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -938,13 +938,17 @@ def pilnuj_dodatkow():
                     print("(kopie projektów:", ", ".join(zrobione[:5]) + ")")
             if LACZENIE and not most:       # np. po starcie komputera siec nie byla jeszcze gotowa
                 wlacz_most()
+            if most and time.time() < _czeka_na_telefon and most.polaczony():
+                print("(telefon się odezwał, przechodzę)")
+                idz_na_telefon()
             pilnuj_grania()
             pilnuj_widzetow()
             if AKTUALIZACJE and time.time() > _aktualizacja_do and not karta.gra and not noc():
                 sprawdz_aktualizacje()
         except Exception as blad:
             print("(dodatki:", repr(blad)[:300] + ")")
-        time.sleep(15)
+        _dodatki_teraz.wait(4 if time.time() < _czeka_na_telefon else 15)
+        _dodatki_teraz.clear()
 
 
 def slowami_karty(tekst, slyszal):
@@ -1018,6 +1022,7 @@ def model_w_robloksie(prosba):
 WERSJA = int(re.search(r"wersja (\d+) na", __doc__).group(1))
 WYDANIA = "https://api.github.com/repos/Ciat3k/ciastek-android/releases?per_page=40"
 _aktualizacja_do = time.time() + 90
+_dodatki_teraz = threading.Event()         # budzi pilnowanie dodatkow, zeby nie czekac 15 sekund
 _restart = False
 
 
@@ -1549,6 +1554,14 @@ def od_telefonu(dane):
 
 
 _na_telefonie = False
+_czeka_na_telefon = 0                       # do kiedy czeka, az telefon sie odezwie
+
+
+def idz_na_telefon():
+    global _na_telefonie, _czeka_na_telefon
+    _na_telefonie, _czeka_na_telefon = True, 0
+    most.zdarzenie("przyszedlem")
+    postac("wyjdz")
 
 
 def na_telefonie():
@@ -1594,7 +1607,7 @@ def zdalne_polecenia():
 
 
 def komendy_zycia(k, oryginal):
-    global LACZENIE, most, _widzety, LIMIT_GRANIA, _na_telefonie
+    global LACZENIE, most, LIMIT_GRANIA, _czeka_na_telefon
     if not zycie:
         return NIE_ZNAM
     if re.fullmatch(r"(sprawdź|są|czy są) (jakieś |nowe )?aktualizacj\w+|(zaktualizuj|aktualizuj) się|zaktualizuj ciastka|jest nowa wersja|sprawdź nową wersję|jaką masz wersję", k):
@@ -1668,7 +1681,7 @@ def komendy_zycia(k, oryginal):
         LIMIT_GRANIA = min(600, ile)
         zapisz_ustawienie("LIMIT_GRANIA", LIMIT_GRANIA)
         return f"Przypomnę po {LIMIT_GRANIA} minutach grania" if ile else "Dobra, nie przypominam"
-    m = re.fullmatch(r"(włącz|pokaż|wyłącz|schowaj) (?:widżet|widget|widżety|widgety)(?: (?:z |ze )?(zegar\w*|pogod\w+|muzyk\w+|list\w+|komputer\w*|stan\w* komputera|wszystkie))?|(tylko ciastek)", k)
+    m = re.fullmatch(r"(włącz|pokaż|wyłącz|schowaj) (?:widżet|widget|widżety|widgety|wycięte|wydżety)(?: (?:z |ze )?(zegar\w*|pogod\w+|muzyk\w+|list\w+|komputer\w*|stan\w* komputera|wszystkie))?|(tylko ciastek)", k)
     if m:
         wl = m.group(1) in ("włącz", "pokaż")
         co = "" if m.group(3) else m.group(2) or "wszystkie"
@@ -1676,7 +1689,8 @@ def komendy_zycia(k, oryginal):
             if not co or co == "wszystkie" or re.match(wzor, co) or "stan" in co and nazwa == "WIDZET_KOMPUTER":
                 globals()[nazwa] = wl
                 zapisz_ustawienie(nazwa, wl)
-        return "Zaraz się pojawią. Możesz je przeciągać myszką" if wl else "Schowane"
+        _dodatki_teraz.set()
+        return "Już, są na pulpicie w prawym górnym rogu, pod otwartymi oknami. Możesz je przeciągać" if wl else "Schowane"
     if re.fullmatch(r"(połącz|sparuj|połącz się) (z |mój |ciastka z )?telefon\w*|pokaż kod (dla|do) telefonu", k):
         return polacz_telefon()
     if re.fullmatch(r"(rozłącz|odłącz|zapomnij) (mój )?telefon", k):
@@ -1686,12 +1700,13 @@ def komendy_zycia(k, oryginal):
         zapisz_ustawienie("LACZENIE", False)
         PARA.unlink(missing_ok=True)
         return "Rozłączone. Stary kod już nie działa"
-    if re.fullmatch(r"(idź|chodź|przejdź|skocz|wskakuj) (na|do) (mojego )?(telefon\w*|tableta?)", k):
-        if not most or not most.polaczony():
-            return "Nie widzę telefonu. Ciastek w telefonie musi być włączony i w tym samym Wi-Fi"
-        _na_telefonie = True
-        most.zdarzenie("przyszedlem")
-        postac("wyjdz")
+    if re.fullmatch(r"(idź|chodź|przejdź|skocz|wskakuj|iść|idzie|idę|i ci|i ci|i siły|i się|i idź|i dzi|idzi) (na|do) (mojego )?(telefon\w*|tableta?)", k):
+        if not most:
+            return "Najpierw powiedz: połącz z telefonem"
+        if not most.polaczony():
+            _czeka_na_telefon = time.time() + 120
+            return "Telefon się jeszcze nie odzywa. Otwórz w nim Ciastka, a za chwilę sam tam przejdę"
+        idz_na_telefon()
         return "Pa, idę na telefon!"
     if re.fullmatch(r"(zadzwoń na|znajdź|gdzie jest|poszukaj) (mój |mojego )?telefon\w*", k):
         if not most:
@@ -2104,7 +2119,7 @@ def rozbierz_krok(krok):
                 or rodzaj == "dzień" and all(d.strip() in DNI for d in wartosc.split(","))
                 or rodzaj == "bateria" and re.fullmatch(r"[<>]\s*\d{1,3}", wartosc)):
             raise ValueError("zły warunek: " + krok)
-    m = re.fullmatch(r"(powiedz|losowo):\s*(.+)", krok, re.I | re.S)
+    m = re.fullmatch(r"(powiedz|losowo)(?::\s*|\s+)(.+)", krok, re.I | re.S)        # AI czasem gubi dwukropek
     if m:
         return warunek, m.group(1).lower(), m.group(2).strip()[:400]
     m = re.fullmatch(r"czekaj (\d{1,3})( s\w*)?", krok, re.I)
@@ -2262,6 +2277,9 @@ def naucz(prosba, stara=None, pytania=0):
     nazwa = pole["nazwa"][:40] or prosba[:30]
     zwroty = [z for z in (x.strip(" .!?\"").lower() for x in pole["wyzwalacze"].split("|"))
               if 4 <= len(z) <= 60 and z not in ZAJETE and z not in SLOWA_BUDZACE and not KLOCKI.fullmatch(z)][:4]
+    if not zwroty and nazwa.lower() in ZAJETE:
+        czeka_na = (lambda k: naucz(f"{prosba}\nWyzwalacz ma być dokładnie taki: {k}", stara, pytania + 1), time.time() + 90)
+        return f"Samo {nazwa.lower()} już coś u mnie znaczy. Po jakich innych słowach mam to robić?"
     nowa = {"nazwa": nazwa, "wyzwalacze": zwroty or [nazwa.lower()], "kroki": kroki}
     for blad in odrzucone:
         print("(pominięty krok:", blad + ")")
@@ -4817,6 +4835,7 @@ przeczytaj to (czyta na głos cały tekst z otwartego okna) | przeczytaj najważ
 naucz się OPIS (gdy prosi, żebyś się czegoś nauczył, albo ustala, co masz robić po jakichś słowach, np. jak powiem X to zrób Y;
 opis pełny) | umiejętność NAZWA (jedna z nauczonych, gdy o nią prosi) | zmień umiejętność NAZWA: CO ZMIENIĆ | zapomnij umiejętność NAZWA |
 co to za film (ogląda ekran) | poleć film JAKI | porównaj ceny PRODUKT | posprzątaj w pobranych | ile dziś grałem | zagrajmy w quiz |
+włącz widżety | schowaj widżety | idź na telefon (przechodzisz do telefonu użytkownika) | sprawdź aktualizacje (Twoje, nie Windowsa) |
 zgadnij liczbę | kamień papier nożyce | jak się czujesz | załóż STRÓJ | zadzwoń na mój telefon | zrób model 3d OPIS (buduje w Blenderze, opis pełny) | popraw model CO ZMIENIĆ | zrób w roblox studio model OPIS | stan karty |
 zrób kopię projektów | włącz tryb nocny | wyłącz tryb nocny | pokaż pole do pisania | zaplanuj OPIS (plan albo projekt, np. nauki, budowy, pułapki do Minecrafta; dopisz na końcu w notatniku albo
 w paincie tylko, jeśli użytkownik to powiedział) | napisz kod OPIS (program, skrypt albo prosta gra do pliku; opis pełny) | popraw kod CO ZMIENIĆ |
@@ -5261,6 +5280,28 @@ def strumien_wyscig(dane, limit=20):
         yield co
 
 
+_wzory_komend = None
+
+
+def pewna_komenda(slysze):
+    """Zwraca komende, gdy to, co AI uslyszalo w nagraniu, jest slowo w slowo jedna z moich komend. Inaczej ""."""
+    global _wzory_komend
+    if _wzory_komend is None:               # wzory bierze z samych komend, wiec lista zawsze jest aktualna
+        import ast
+        _wzory_komend = []
+        for f in ast.parse(Path(__file__).read_text(encoding="utf-8")).body:
+            if not isinstance(f, ast.FunctionDef) or f.name not in ("komendy_zycia", "komendy_dodatkow"):
+                continue
+            for w in f.body + [x for y in f.body if isinstance(y, ast.If) for x in y.body]:
+                c = w.test if isinstance(w, ast.If) else w.value if isinstance(w, ast.Assign) else None
+                if (isinstance(c, ast.Call) and ast.unparse(c.func) == "re.fullmatch" and isinstance(c.args[0], ast.Constant)
+                        and ast.unparse(c.args[1]) == "k"):
+                    _wzory_komend.append(re.compile(c.args[0].value))
+    k = " ".join(re.sub(r"[.,!?]", " ", slysze.lower()).split())
+    k = po_slowie_budzacym(k, True) or k
+    return k if any(w.fullmatch(k) for w in _wzory_komend) else ""
+
+
 def pytaj_i_mow(rozmowa, nagranie=None):
     """Jak pytaj_model, ale zaczyna mowic, gdy AI jeszcze pisze. Wtedy mow jest typu Powiedziane."""
     if "--cicho" in sys.argv or not kolejnosc_modeli(MODELE_GEMINI) or "gemini" not in ai_wlaczone():
@@ -5283,6 +5324,9 @@ def pytaj_i_mow(rozmowa, nagranie=None):
                 if jest and not slyszalem and slysze:
                     slyszalem = True
                     print(f"Zrozumiałem: {slysze} ({time.time() - poczatek:.1f} s)")
+                    if nagranie and pewna_komenda(slysze):
+                        stan["pewna"] = {"slysze": slysze, "komenda": pewna_komenda(slysze)}
+                        return              # wykona ja program, wiec odpowiedz AI jest niepotrzebna
                 komenda, k_cale = pole_json(caly, "komenda")
                 szukaj, s_cale = pole_json(caly, "szukaj")
                 if not (k_cale and s_cale) or komenda or szukaj:
@@ -5304,6 +5348,8 @@ def pytaj_i_mow(rozmowa, nagranie=None):
         raise
     if pierwsze is None:
         mowca.koniec()
+        if "pewna" in stan:
+            return dict.fromkeys(POLA, "") | stan["pewna"]
         # Czyta pola po kolei, bo caly JSON bywa lekko uszkodzony
         pola = {p: (pole_json(stan["tekst"], p)[0] or "").strip() for p in POLA}
         if stan["tekst"] and (stan["blad"] is None or pola["komenda"]):
@@ -5444,8 +5490,12 @@ def zapytaj_ai(tekst, nagranie=None):
         dane = dict.fromkeys(POLA, "") | {"szukaj": wymuszone.group(1)}
     else:
         dane = pytaj_i_mow(rozmowa, nagranie)
+    pewna = ""
     if nagranie and dane["slysze"]:
         tekst = dane["slysze"]
+        pewna = "" if isinstance(dane["mow"], Powiedziane) else pewna_komenda(tekst)
+        if pewna:
+            dane = dane | {"komenda": pewna, "szukaj": "", "mow": ""}
         if "--cicho" in sys.argv:
             print("Zrozumiałem:", tekst)
 
@@ -5506,6 +5556,8 @@ Pola szukaj i komenda zostaw puste.""")
             wynik = ". ".join(w.rstrip(".") for w in wyniki if w)
         if wynik is KONIEC:
             return KONIEC if "wyłącz się" in komenda else dane["mow"]
+        if wynik is NIE_ZNAM and pewna:
+            return zapytaj_ai(tekst)
         if wynik is NIE_ZNAM:
             m = re.match(r"(?:otwórz|włącz|uruchom|odpal)\s+(.+)", komenda)
             return (f"Nie znalazłem na komputerze programu {m.group(1)}" if m
