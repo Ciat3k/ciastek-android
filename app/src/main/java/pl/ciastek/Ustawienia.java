@@ -14,7 +14,7 @@ final class Ustawienia {
 
     String klucz() { return p.getString("klucz", ""); }
     String charakter() { return p.getString("charakter", "normalny"); }
-    String miasto() { return p.getString("miasto", "Gniewczyna Łańcucka"); }
+    String miasto() { return p.getString("miasto", "Warszawa"); }
     /** "imie" = czeka na imię, gdy ekran jest włączony. "dotyk" = słucha dopiero po dotknięciu. */
     String tryb() { return p.getString("tryb", "imie"); }
     int wielkosc() { return p.getInt("wielkosc", 110); }

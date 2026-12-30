@@ -3,3 +3,9 @@ build/
 local.properties
 .idea/
 *.iml
+pc/paczka/
+wynik/
+zdjecia/
+*.ico
+klucz.txt
+cloudflare.txt

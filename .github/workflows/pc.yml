@@ -1,0 +1,56 @@
+name: Zbuduj instalator na Windowsa
+on:
+  push:
+    branches: [main]
+    paths: ["pc/**", ".github/workflows/pc.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  pc:
+    runs-on: windows-2022
+    defaults: { run: { shell: pwsh } }
+    env: { PYTHONUTF8: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", architecture: x64 }
+      - name: Zloz paczke
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory pc/paczka | Out-Null
+          Copy-Item -Recurse $env:pythonLocation pc/paczka/python
+          Copy-Item pc/jarvis.py, pc/ciastek.py, pc/dodatki.py pc/paczka
+          $py = "pc/paczka/python/python.exe"
+          & $py -m pip install --no-cache-dir --no-warn-script-location vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation
+          if ($LASTEXITCODE) { exit 1 }
+          Push-Location pc/paczka
+          & python/python.exe -m piper.download_voices pl_PL-gosia-medium
+          & python/python.exe -c "import ciastek; o = ciastek.Rysownik().ikona(); o.save('ciastek.ico', sizes=[(n, n) for n in (16, 32, 48, 64, 128, 256)])"
+          Pop-Location
+          Copy-Item pc/paczka/ciastek.ico pc/ciastek.ico
+      - name: Sprawdz na Windowsie
+        run: pc/paczka/python/python.exe pc/sprawdz.py pc/paczka
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: zdjecia, path: zdjecia }
+      - name: Zbuduj instalator
+        run: |
+          $ErrorActionPreference = "Stop"
+          Get-ChildItem pc/paczka -Recurse -Directory -Include __pycache__, test, tests, idlelib, Doc | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          $w = (Select-String -Path pc/jarvis.py -Pattern "wersja (\d+) na").Matches[0].Groups[1].Value
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DWersja=$w" pc/ciastek.iss
+          if ($LASTEXITCODE) { exit 1 }
+          Add-Content $env:GITHUB_ENV "WERSJA=$w"
+      - name: Zainstaluj na probe
+        run: |
+          Start-Process wynik/Ciastek-instalator.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
+          $d = "$env:LOCALAPPDATA\Programs\Ciastek"
+          if (-not (Test-Path "$d\ciastek.ico")) { throw "nie zainstalowal sie" }
+          & "$d\python\python.exe" -c "import sys; sys.path.insert(0, r'$d'); import vosk, tkinter, jarvis; print('po instalacji dziala', jarvis.FOLDER)"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Wydanie
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "pc-v$env:WERSJA.${{ github.run_number }}" wynik/Ciastek-instalator.exe --latest=false --title "Ciastek na Windowsa, wersja $env:WERSJA" --notes "Uruchom Ciastek-instalator.exe. Windows moze ostrzec, ze nie zna wydawcy, bo instalator nie ma platnego podpisu."
