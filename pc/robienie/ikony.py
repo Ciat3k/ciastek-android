@@ -30,18 +30,54 @@ def ugryz(m, zeby):
 ZEBY = ((952, 372, 86), (884, 318, 66), (968, 474, 58))
 
 
-def folder():
+PAL = {"zwykly": ((104, 66, 158), (66, 40, 106), (170, 122, 232), (100, 62, 164)), "swieta": ((86, 74, 168), (52, 46, 116), (140, 128, 236), (80, 74, 178)), "sylwester": ((66, 42, 112), (38, 24, 70), (104, 68, 168), (50, 32, 96)),
+       "halloween": ((70, 34, 82), (40, 20, 50), (92, 48, 112), (44, 22, 58)), "urodziny": ((124, 74, 170), (84, 46, 124), (196, 136, 240), (130, 80, 192))}
+
+
+def snieg_na(o, x0, x1, y, ziarno, gr=46):
+    """Czapa sniegu z soplami wzdluz gornej krawedzi."""
+    r = np.random.default_rng(ziarno); xs = np.linspace(x0, x1, 60); f = r.uniform(0, 6, 4); t = (xs - x0) / (x1 - x0); kon = np.clip(np.minimum(t, 1 - t) / .07, 0, 1) ** .5
+    gor = y - gr * kon * (.80 + .22 * np.sin(t * 9 + f[0]) + .10 * np.sin(t * 23 + f[1])); dol = y + kon * (22 + 13 * np.sin(t * 17 + f[2]) + 8 * np.sin(t * 41 + f[3])); m = wielokat(list(zip(xs, gor)) + list(zip(xs[::-1], dol[::-1])))
+    for _ in range(int((x1 - x0) / 85)):
+        x = r.uniform(x0 + 50, x1 - 50); l = r.uniform(34, 92); m = ImageChops.lighter(m, wielokat([(x - 15, y + 8), (x + 15, y + 8), (x + 1, y + 16 + l)]))
+    m = m.filter(ImageFilter.GaussianBlur(5)).point(lambda v: min(255, max(0, (v - 96) * 4))); o = cien(o, m, 0, 12, 12, .45, o.getchannel("A")); o = naloz(o, m, pion((255, 255, 255), (178, 190, 238), y - gr, y + 70)); return naloz(o, krawedz(m, 5, 0, -12), (150, 164, 226), .7)
+
+
+def ozdob_folder(o, w):
+    r = np.random.default_rng(7)
+    if w == "swieta": return snieg_na(snieg_na(o, 74, 442, 158, 3, 40), 52, 846, 338, 5, 50)
+    if w == "halloween":
+        tw = ImageChops.lighter(ImageChops.lighter(wielokat([(262, 560), (400, 560), (331, 446)]), wielokat([(510, 560), (648, 560), (579, 446)])),
+                                wielokat([(214, 628), (300, 668), (340, 636), (380, 684), (455, 694), (530, 684), (570, 636), (610, 668), (696, 628), (640, 740), (545, 800), (455, 812), (365, 800), (270, 740)]))
+        o = naloz(o, tw.filter(ImageFilter.GaussianBlur(34)), (255, 120, 30), .85); o = naloz(o, tw, pion((255, 222, 120), (255, 132, 36), 446, 812)); return naloz(o, krawedz(tw, 0, 0, 12), (150, 58, 20), .8)
+    if w == "sylwester":
+        for x, y, R, n, k in ((430, 610, 205, 22, (255, 206, 122)), (700, 520, 96, 14, (216, 164, 255)), (690, 745, 74, 12, (255, 164, 196))):
+            m = maska(lambda d, s: [d.line([((x + R * .26 * np.cos(a)) * s, (y + R * .26 * np.sin(a)) * s), ((x + R * q * np.cos(a)) * s, (y + R * q * np.sin(a)) * s)], fill=255, width=round(R * .052 * s)) or d.ellipse([(x + R * q * np.cos(a) - R * .05) * s, (y + R * q * np.sin(a) - R * .05) * s, (x + R * q * np.cos(a) + R * .05) * s, (y + R * q * np.sin(a) + R * .05) * s], fill=255) for i in range(n) for a, q in [(i * 2 * np.pi / n, 1. if i % 2 else .70)]])
+            o = naloz(o, m.filter(ImageFilter.GaussianBlur(20)), k, .8); o = naloz(o, m, k)
+        return o
+    if w == "urodziny":
+        A = zaokr(60, 330, 964, 872, 64)
+        for m in (ImageChops.multiply(ugryz(A, ZEBY), maska(lambda d, s: d.rectangle([418 * s, 0, 516 * s, S * s], fill=255))), ImageChops.multiply(ugryz(A, ZEBY), maska(lambda d, s: d.rectangle([0, 572 * s, S * s, 660 * s], fill=255)))):
+            o = cien(o, m, 0, 8, 9, .4, A); o = naloz(o, m, pion((255, 224, 152), (232, 164, 78), 330, 872))
+        for zn in (-1, 1):
+            k = lambda *p: [(467 + zn * a, b) for a, b in p]; m = wielokat(k((6, 372), (60, 262), (150, 222), (212, 262), (206, 340), (130, 392), (20, 396))).filter(ImageFilter.GaussianBlur(9)).point(lambda v: min(255, max(0, (v - 100) * 5))); o = cien(o, m, 0, 12, 12, .45, None); o = naloz(o, m, pion((255, 236, 180), (236, 168, 84), 222, 396)); q = wielokat(k((48, 366), (84, 292), (150, 268), (172, 300), (140, 348))).filter(ImageFilter.GaussianBlur(7)); o = naloz(o, q, (176, 108, 48), .75)
+        m = zaokr(420, 330, 514, 420, 30); o = cien(o, m, 0, 8, 8, .5); return naloz(o, m, pion((255, 240, 196), (240, 178, 92), 330, 420))
+    return o
+
+
+def folder(wersja="zwykly"):
     """Sliwkowy folder z ugryzionym rogiem, pod spodem jasne kartki."""
+    T1, T2, P1, P2 = PAL[wersja]
     o = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     tyl = ImageChops.lighter(zaokr(76, 196, 948, 836, 58), wielokat([(76, 260), (76, 214), (134, 156), (372, 156), (420, 176), (470, 224), (520, 300), (76, 300)]))
     tyl = ImageChops.lighter(tyl, zaokr(76, 150, 440, 330, 56))
     calosc = ImageChops.lighter(tyl, zaokr(60, 330, 964, 872, 64)); o = cien(o, calosc, 0, 20, 24, .50)
-    o = naloz(o, tyl, pion((104, 66, 158), (66, 40, 106), 150, 620)); o = naloz(o, krawedz(tyl, 0, 0, 7), (186, 148, 236), .55)
+    o = naloz(o, tyl, pion(T1, T2, 150, 620)); o = naloz(o, krawedz(tyl, 0, 0, 7), (186, 148, 236), .55)
     for y, kol, w in ((236, (216, 200, 224), 60), (268, (250, 242, 246), 34)):                      # kartki
         k = zaokr(112 + w * .6, y, 912 - w * .6, 700, 26); o = cien(o, k, 0, -6, 9, .35, tyl); o = naloz(o, k, kol)
     prz = ugryz(zaokr(60, 330, 964, 872, 64), ZEBY)
     o = cien(o, prz, 0, -10, 15, .62, ImageChops.lighter(tyl, zaokr(60, 330, 964, 872, 64)))
-    o = naloz(o, prz, pion((170, 122, 232), (100, 62, 164), 330, 872))
+    o = naloz(o, prz, pion(P1, P2, 330, 872))
     sw = Image.new("L", (S, S), 0); ImageDraw.Draw(sw).ellipse([-260, -120, 900, 640], fill=255)
     o = naloz(o, ImageChops.multiply(sw.filter(ImageFilter.GaussianBlur(120)), prz), (214, 178, 255), .30)
     o = naloz(o, krawedz(prz, 0, 0, 9), (232, 208, 255), .85); o = naloz(o, krawedz(prz, 0, 0, -8), (54, 28, 96), .55)
@@ -51,7 +87,7 @@ def folder():
     r = np.random.default_rng(2)
     for x, y, q in ((958, 556, 15), (912, 596, 9), (978, 612, 7), (846, 402, 0)):
         if q: o = naloz(o, wielokat([(x + q * r.uniform(.75, 1.2) * np.cos(a), y + q * r.uniform(.75, 1.2) * np.sin(a)) for a in np.linspace(0, 5.6, 8)]), (236, 184, 124))
-    return o
+    return ozdob_folder(o, wersja)
 
 
 def male(f):
@@ -155,10 +191,14 @@ if __name__ == "__main__":
     import pathlib
     K = pathlib.Path("/tmp/m/ik"); K.mkdir(exist_ok=True)
     f, k0, k1, pc = folder(), kosz(False), kosz(True), komputer()
-    for n, o in (("folder", f), ("kosz", k0), ("kosz_pelny", k1), ("komputer", pc)): (K / f"{n}.ico").write_bytes(ico(o)); o.save(K / f"{n}.png")
+    for n, o in (*((f"folder_{v}", folder(v)) for v in PAL if v != "zwykly"), ("folder", f), ("kosz", k0), ("kosz_pelny", k1), ("komputer", pc)): (K / f"{n}.ico").write_bytes(ico(o)); o.save(K / f"{n}.png")
     (K / "strzalka.cur").write_bytes(cur(lambda r: ksztalt(STRZALKA, r), 1.6, 1.2)); (K / "reka.cur").write_bytes(cur(lambda r: ksztalt(REKA, r), 11.2, 2.2))
     kol = [0, 1, 2, 3, 4, 5, 6]
     (K / "zajety.ani").write_bytes(ani([cur(zajety(i), 16, 16, (32, 48)) for i in kol], 14)); (K / "w_tle.ani").write_bytes(ani([cur(w_tle(i), 1.6, 1.2, (32, 48)) for i in kol], 14))
+    a = Image.new('RGBA', (1600, 420), (44, 26, 72, 255))
+    for i, v in enumerate(PAL):
+        q = folder(v); a.alpha_composite(q.resize((300, 300), B.LANCZOS), (10 + i * 318, 5)); [a.alpha_composite(q.resize((g, g), B.LANCZOS), (20 + i * 318 + dx, 315)) for g, dx in ((96, 0), (48, 110), (32, 170))]
+    a.convert('RGB').save('/tmp/m/foldery.png')
     # arkusz do obejrzenia na jego tapecie
     t = Image.open("/tmp/m/n_zwykly.png").convert("RGBA").crop((300, 200, 1700, 1100)); x = 20
     for o in (f, k0, k1, pc): t.alpha_composite(o.resize((320, 320), B.LANCZOS), (x, 10)); x += 340

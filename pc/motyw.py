@@ -20,7 +20,7 @@ KATALOG = FOLDER / "motyw"
 STARE = KATALOG / "przedtem.json"
 WERSJE = {"zwykly": "zwykły", "swieta": "świąteczny", "sylwester": "sylwestrowy", "halloween": "na Halloween", "urodziny": "urodzinowy"}
 DANE = FOLDER / "motyw_dane.txt"           # obrazy, ikony i kursory w jednym pliku
-RYSUNEK = 2                 # zwiekszyc po zmianie obrazow, wtedy powstana od nowa
+RYSUNEK = 3                 # zwiekszyc po zmianie obrazow, wtedy powstana od nowa
 
 
 def z_paczki(nazwa):
@@ -186,21 +186,32 @@ def odswiez_folder(p):
     ctypes.windll.shell32.SHChangeNotify(0x2000, 5, ctypes.c_wchar_p(str(p)), None)
 
 
-def foldery_do_zmiany():
-    """Foldery z pulpitu bez wlasnej ikony. Tych, ktore maja juz desktop.ini, nie rusza."""
+def nasz(ini):
+    """Tresc desktop.ini, jesli to my go zrobilismy, inaczej ""."""
+    try:
+        tresc = Path(ini).read_text(encoding="utf-16")
+        return tresc if str(KATALOG) in tresc else ""
+    except (OSError, UnicodeError):
+        return ""
+
+
+def foldery_do_zmiany(ikona):
+    """Foldery z pulpitu bez wlasnej ikony albo z nasza, ale na inna okazje. Cudzych desktop.ini nie rusza."""
     wynik = []
     for d in os.scandir(pulpit()):
         try:
-            if d.is_dir(follow_symlinks=False) and not atrybuty(d.path) & 0x406 and not os.path.exists(os.path.join(d.path, "desktop.ini")):     # 0x406: ukryte, systemowe, skroty
+            if d.is_dir(follow_symlinks=False) and not atrybuty(d.path) & 0x406 and (
+                    not os.path.exists(ini := os.path.join(d.path, "desktop.ini")) or ikona not in (nasz(ini) or ikona)):     # 0x406: ukryte, systemowe, skroty
                 wynik.append(d.path)
         except OSError:
             pass
     return wynik
 
 
-def ubierz_foldery():
+def ubierz_foldery(wersja):
     """Robi to samo co 'Zmien ikone' we wlasciwosciach folderu. Zapisuje, co zmienil. Zwraca liczbe nowych."""
-    nowe = foldery_do_zmiany()
+    ikona = dodatek("folder.ico" if wersja == "zwykly" else f"folder_{wersja}.ico")
+    nowe = foldery_do_zmiany(ikona)
     if not nowe or not wlaczony():
         return 0
     dane = json.loads(STARE.read_text(encoding="utf-8"))
@@ -211,7 +222,9 @@ def ubierz_foldery():
     for p in nowe:
         ini = Path(p) / "desktop.ini"
         try:
-            ini.write_text(f"[.ShellClassInfo]\nIconResource={dodatek('folder.ico')},0\n", encoding="utf-16")
+            if ini.exists():
+                atrybuty(ini, 0x80)         # ukrytego pliku systemowego nie da sie nadpisac
+            ini.write_text(f"[.ShellClassInfo]\nIconResource={ikona},0\n", encoding="utf-16")
             atrybuty(ini, 0x26)             # ukryty, systemowy, archiwalny
             atrybuty(p, atrybuty(p) | 1)    # bez tego Windows nie czyta desktop.ini
             odswiez_folder(p)
@@ -225,7 +238,7 @@ def rozbierz_foldery(dane):
     for p, stare in dane.pop("foldery", []):
         ini = Path(p) / "desktop.ini"
         try:
-            if ini.exists() and str(KATALOG) in ini.read_text(encoding="utf-16"):       # tylko nasz plik
+            if nasz(ini):                   # tylko nasz plik
                 atrybuty(ini, 0x80)
                 ini.unlink()
                 if not stare & 1:
@@ -278,7 +291,7 @@ def wlacz(wersja, z_ikonami=True, z_kursorem=True):
             przywroc([x for x in dane["wartosci"] if (x[0], x[1]) in klucze])
     ustaw_tapete(plik)
     if z_ikonami:
-        ubierz_foldery()
+        ubierz_foldery(wersja)
     else:
         rozbierz_foldery(dane)
         zapisz_stare(dane)

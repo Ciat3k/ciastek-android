@@ -79,28 +79,30 @@ def kafelki(f, okres):
     return im, n
 
 
-def lampki(d, s, m, P):
+def lampki(d, s, m, P, f=0):
+    moc = lambda j: .30 + .70 * (.5 + .5 * np.cos(2 * np.pi * (f / 8 + j / 4)))
     kol = [(255, 206, 120), (206, 150, 255), (255, 150, 186), (255, 236, 200)]
     lin = lambda x: GORA - 14 + 8.5 * (1 - ((x % P) / P * 2 - 1) ** 2)
     pk = [(x * s, lin(x + 1e-6) * s) for x in np.arange(0, P * 3 + .1, .5)]; d.line(pk, fill=(64, 40, 88, 255), width=round(1.25 * s), joint="curve"); d.line([(a, b - .3 * s) for a, b in pk], fill=(150, 112, 190, 255), width=round(.45 * s))
     gl = Image.new("RGBA", m.size, (0, 0, 0, 0)); g = ImageDraw.Draw(gl); poz = [(i, j) for i in range(-1, 5) for j in range(4)]
     for i, j in poz:
-        x = (i + (j + .5) / 4) * P; y = lin(x) + 4.6; c = kol[j]; g.ellipse([(x - 6.5) * s, (y - 6.5) * s, (x + 6.5) * s, (y + 6.5) * s], fill=c + (150,))
+        x = (i + (j + .5) / 4) * P; y = lin(x) + 4.6; c = kol[j]; g.ellipse([(x - 6.5) * s, (y - 6.5) * s, (x + 6.5) * s, (y + 6.5) * s], fill=c + (round(190 * moc(j)),))
     m.alpha_composite(gl.filter(ImageFilter.GaussianBlur(2.6 * s)))
     for i, j in poz:
-        x = (i + (j + .5) / 4) * P; y = lin(x) + 4.6; c = kol[j]; d.rounded_rectangle([(x - 1.2) * s, (y - 5) * s, (x + 1.2) * s, (y - 2) * s], .6 * s, fill=(58, 36, 80, 255)); d.ellipse([(x - 2.5) * s, (y - 3) * s, (x + 2.5) * s, (y + 3.6) * s], fill=c + (255,)); d.ellipse([(x - 1.5) * s, (y - 2) * s, (x + 1.2) * s, (y + 1.4) * s], fill=(255, 252, 240, 255))
+        x = (i + (j + .5) / 4) * P; y = lin(x) + 4.6; c = kol[j]; d.rounded_rectangle([(x - 1.2) * s, (y - 5) * s, (x + 1.2) * s, (y - 2) * s], .6 * s, fill=(58, 36, 80, 255)); d.ellipse([(x - 2.5) * s, (y - 3) * s, (x + 2.5) * s, (y + 3.6) * s], fill=tuple(round(v * (.42 + .58 * moc(j))) for v in c) + (255,)); d.ellipse([(x - 1.5) * s, (y - 2) * s, (x + 1.2) * s, (y + 1.4) * s], fill=tuple(round(q * (1 - moc(j)) * .55 + v * moc(j)) for q, v in zip(c, (255, 252, 240))) + (255,))
     for i in range(0, 4): x = i * P; d.rectangle([(x - .8) * s, (GORA - 14) * s, (x + .8) * s, (GORA + .5) * s], fill=(168, 116, 66, 255)); d.ellipse([(x - 2.2) * s, (GORA - 17) * s, (x + 2.2) * s, (GORA - 12.6) * s], fill=(232, 190, 110, 255), outline=(120, 80, 40, 255), width=round(.4 * s))
 
 
-def choragiewki(d, s, m, P):
+def choragiewki(d, s, m, P, f=0):
+    wiatr = lambda i: 1.5 * np.sin(2 * np.pi * (f / 8 + i / 4))
     kol = [((190, 140, 246), (146, 96, 214)), ((255, 170, 120), (232, 124, 82)), ((255, 132, 168), (222, 88, 134)), ((250, 214, 134), (232, 176, 84))]; q = P / 4
     lin = lambda x: GORA - 15 + 4.0 * (1 - ((x % P) / P * 2 - 1) ** 2)
     c = Image.new("RGBA", m.size, (0, 0, 0, 0)); cd = ImageDraw.Draw(c)
     for prz in (0, 1):
         for i in range(-4, 17):
             x = (i + .5) * q; y = lin(x); w = q * .40; a, b = lin(x - w), lin(x + w); (j, t) = kol[i % 4]
-            if prz == 0: cd.polygon([((x - w) * s, (a + 1.8) * s), ((x + w) * s, (b + 1.8) * s), (x * s, (y + 15.5) * s)], fill=(0, 0, 0, 120))
-            else: d.polygon([((x - w) * s, a * s), ((x + w) * s, b * s), (x * s, (y + 13.6) * s)], fill=j + (255,)); d.polygon([(x * s, y * s), ((x + w) * s, b * s), (x * s, (y + 13.6) * s)], fill=t + (255,)); d.ellipse([(x - 1.2) * s, (y + 3) * s, (x + 1.2) * s, (y + 5.4) * s], fill=(255, 246, 236, 215))
+            if prz == 0: cd.polygon([((x - w) * s, (a + 1.8) * s), ((x + w) * s, (b + 1.8) * s), ((x + wiatr(i)) * s, (y + 15.5) * s)], fill=(0, 0, 0, 120))
+            else: d.polygon([((x - w) * s, a * s), ((x + w) * s, b * s), ((x + wiatr(i)) * s, (y + 13.6) * s)], fill=j + (255,)); d.polygon([(x * s, y * s), ((x + w) * s, b * s), ((x + wiatr(i)) * s, (y + 13.6) * s)], fill=t + (255,)); d.ellipse([(x - 1.2) * s, (y + 3) * s, (x + 1.2) * s, (y + 5.4) * s], fill=(255, 246, 236, 215))
         if prz == 0: m.alpha_composite(c.filter(ImageFilter.GaussianBlur(1.1 * s)))
     pk = [(x * s, lin(x + 1e-6) * s) for x in np.arange(0, P * 3 + .1, .5)]; d.line(pk, fill=(250, 238, 226, 255), width=round(1.3 * s), joint="curve")
     for i in range(0, 4): x = i * P; d.rectangle([(x - .8) * s, (GORA - 15) * s, (x + .8) * s, (GORA + .5) * s], fill=(236, 206, 176, 255)); d.ellipse([(x - 2) * s, (GORA - 17.6) * s, (x + 2) * s, (GORA - 13.6) * s], fill=(255, 226, 170, 255))
@@ -152,15 +154,28 @@ def gwiazdki(d, s, m):
         for i in range(0, 10, 2): d.polygon([(x * s, y * s), q[i], q[(i + 1) % 10]], fill=(255, 238, 178, 255))
 
 
+def pajak_nitka(d, s, m):
+    """Pajak na dlugiej nitce; Ciastek opuszcza go i podciaga."""
+    w = Image.new("RGBA", m.size, (0, 0, 0, 0)); pajak(ImageDraw.Draw(w), s, w); m.paste(w, (0, 8 * s)); d.line([(13 * s, 0), (13 * s, 24 * s)], fill=(226, 214, 244, 210), width=round(.6 * s))
+
+
+def jasniej(im, ile): a = im.getchannel("A"); o = im.convert("RGB").point(lambda v: min(255, round(v * ile))).convert("RGBA"); o.putalpha(a); return o
+
+
 if __name__ == "__main__":
-    P = {}
-    P["swieta"] = (snieg(), 0); P["zwykly"] = (polewa((.200, .092, .062), (.56, .300, .195), 26, .70, 5, [(206, 160, 255), (255, 214, 150), (255, 176, 196), (250, 244, 250)]), 0)
-    P["halloween"] = (polewa((.200, .085, .32), (.58, .32, .84), 24, .70, 9, None, (18, 50)), 0); P["sylwester"] = kafelki(lampki, 64); P["urodziny"] = kafelki(choragiewki, 80)
-    for n, (im, ile) in P.items(): im.save(K / f"okno_{n}.png", optimize=True)
-    F = {"zwykly": [("cz", ciasteczko(13), "p", 178, 15)], "halloween": [("d", dynia(12), "p", 176, 14.5), ("d2", dynia(8), "p", 206, 10.5), ("pa", rysuj4(pajeczyna, 78, 40), "l", 0, 0), ("pj", rysuj4(pajak, 26, 30), "s", .42, 0)],
-         "urodziny": [("b", rysuj4(balony, 56, 46), "p", 214, 23)], "sylwester": [("g", rysuj4(gwiazdki, 52, 46), "p", 212, 30)], "swieta": []}
-    import json; opis = {}
+    import json
+    for p in K.iterdir(): p.unlink()
+    KL = 8; P, okres = {}, {"sylwester": 64, "urodziny": 80}
+    snieg().save(K / "okno_swieta.png", optimize=True); polewa((.200, .092, .062), (.56, .300, .195), 26, .70, 5, [(206, 160, 255), (255, 214, 150), (255, 176, 196), (250, 244, 250)]).save(K / "okno_zwykly.png", optimize=True)
+    polewa((.200, .085, .32), (.58, .32, .84), 24, .70, 9, None, (18, 50)).save(K / "okno_halloween.png", optimize=True)
+    for n, f in (("sylwester", lampki), ("urodziny", choragiewki)):          # tu wystarczy jeden kafelek na klatke
+        for i in range(KL): rysuj4(lambda d, s, m: f(d, s, m, okres[n], i), okres[n] * 3, GORA + DOL).crop((okres[n] * S, 0, okres[n] * 2 * S, H)).save(K / f"kafel_{n}_{i}.png", optimize=True)
+    # [obraz, gdzie, x, nad krawedzia, kolysanie w gore i w dol, przechyl w stopniach, faza]
+    F = {"zwykly": [("cz", ciasteczko(13), "p", 178, 15, 0, 9, 0)],
+         "halloween": [("pa", rysuj4(pajeczyna, 78, 40), "l", 0, 0, 0, 0, 0), ("d2", dynia(8), "p", 206, 10.5, 0, 5, .3), ("d", dynia(12), "p", 176, 14.5, 0, 4, 0), ("pj", rysuj4(pajak_nitka, 26, 40), "s", .42, 9, 5, 0, 0)],
+         "urodziny": [("b", rysuj4(balony, 56, 46), "p", 214, 21, 2, 3, 0)], "sylwester": [("g", rysuj4(gwiazdki, 52, 46), "p", 212, 30, 1.2, 5, 0)], "swieta": []}
+    opis = {}
     for n, l in F.items():
-        opis[n] = {"okres": {"sylwester": 64, "urodziny": 80}.get(n, 0), "figurki": []}
-        for nz, im, kotw, x, nad in l: im.save(K / f"fig_{n}_{nz}.png", optimize=True); opis[n]["figurki"].append([f"fig_{n}_{nz}.png", kotw, x, nad])
-    (K / "okna.json").write_text(json.dumps({"gora": GORA, "dol": DOL, "bok": BOK, "szer": SZER, "skala": S, "wersje": opis})); print({p.name: p.stat().st_size // 1024 for p in K.iterdir()})
+        opis[n] = {"okres": okres.get(n, 0), "snieg": n == "swieta", "figurki": []}
+        for nz, im, *reszta in l: im.save(K / f"fig_{n}_{nz}.png", optimize=True); opis[n]["figurki"].append([f"fig_{n}_{nz}.png", *reszta])
+    (K / "okna.json").write_text(json.dumps({"gora": GORA, "dol": DOL, "bok": BOK, "szer": SZER, "skala": S, "klatki": KL, "wersje": opis})); print(sum(p.stat().st_size for p in K.iterdir()) // 1024, "KB")
