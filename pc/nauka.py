@@ -221,14 +221,12 @@ def do_pliku(notatki):
         tekst_notatki(n) + f"\n({n.get('kiedy', '')} {n.get('zrodlo', '')})" for n in reversed(notatki)) + "\n"
 
 
-def z_przegladarki(auto, uchwyt_na_wierzchu, przegladarki):
+def z_przegladarki(auto, okna, uchwyt_na_wierzchu, przegladarki):
     """Numer filmu z paska adresu. Najpierw aktywne okno, potem inne okna z YouTube w tytule."""
-    okna = [o for o in auto.GetRootControl().GetChildren() if przegladarki.search(o.Name or "") or o.NativeWindowHandle == uchwyt_na_wierzchu]
-    okna.sort(key=lambda o: o.NativeWindowHandle != uchwyt_na_wierzchu)
-    for okno in okna:
-        if okno.NativeWindowHandle != uchwyt_na_wierzchu and "youtube" not in (okno.Name or "").lower():
+    for uchwyt, tytul, _ in sorted(okna, key=lambda o: o[0] != uchwyt_na_wierzchu):
+        if uchwyt != uchwyt_na_wierzchu and not (przegladarki.search(tytul) and "youtube" in tytul.lower()):
             continue
-        numer = numer_filmu(pasek_adresu(auto, okno))
+        numer = numer_filmu(pasek_adresu(auto, auto.ControlFromHandle(uchwyt)))
         if numer:
             return numer
     return ""

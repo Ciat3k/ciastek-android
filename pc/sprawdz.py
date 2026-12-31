@@ -214,13 +214,47 @@ print("strona filmu:", len(strona), {x: x in strona for x in ("lengthSeconds", "
 subprocess.Popen(["cmd", "/c", "start", "msedge", "--no-first-run", "--new-window", nauka.adres(film)])
 for _ in range(12):
     time.sleep(3)
-    okna = [o for o in auto.GetRootControl().GetChildren() if jarvis.OKNA_PRZEGLADAREK.search(o.Name or "")]
-    adresy = [nauka.pasek_adresu(auto, o) for o in okna]
+    okna = [o for o in jarvis.lista_okien() if jarvis.OKNA_PRZEGLADAREK.search(o[1])]
+    adresy = [nauka.pasek_adresu(auto, auto.ControlFromHandle(o[0])) for o in okna]
     if any(map(nauka.numer_filmu, adresy)):
         break
+from importlib.metadata import version  # noqa: E402
+print("uiautomation", version("uiautomation"), "| stary sposob dziala:", hasattr(auto, "_AutomationClient"), "| klient:", bool(jarvis.klient_uia(auto)))
+# Okno, ktore przestalo odpowiadac: wczesniej Ciastek wisial przez nie minute
+zawis = subprocess.Popen([sys.executable, "-c", "import tkinter,time; o=tkinter.Tk(); o.title('Zawieszone'); o.geometry('200x100+5+500'); o.update(); time.sleep(300)"])
+time.sleep(8)
+
+
+def ile(nazwa, f):
+    start = time.time()
+    try:
+        w = f()
+    except Exception as blad:
+        w = repr(blad)
+    print(f"czas {nazwa}: {time.time() - start:.1f} s", str(w)[:300])
+    return w, time.time() - start
+
+
+def stary():
+    return len([o.Name for o in auto.GetRootControl().GetChildren()])
+
+
+ile("stary sposob przy zawieszonym oknie", lambda: jarvis.przy_oknach(stary, 80))
+przyciski, _ = ile("przyciski w przegladarce", lambda: jarvis.przy_oknach(lambda: [n for n, _, _ in jarvis.elementy_okna(auto, auto.ControlFromHandle(okna[0][0]), 50000)][:8]))
+assert isinstance(przyciski, list) and przyciski
+jarvis.ai_wlaczone = lambda: []
+odp, trwalo = ile("pilnuj tego czatu", lambda: jarvis.pilnowany.zacznij(""))
+assert trwalo < 26 and "zajrzeć" not in odp
+odp, trwalo = ile("pilnuj Claude", lambda: jarvis.pilnowany.zacznij("Claude"))
+assert trwalo < 26 and "zajrzeć" not in odp
+jarvis.pilnowany.przestan()
+tekst, trwalo = ile("tekst z okna", jarvis.tekst_z_okna)
+assert isinstance(tekst, list) and trwalo < 21
+ile("szukanie przycisku", lambda: jarvis.znajdz_w_oknie("start"))
 start = time.time()
-numer = nauka.z_przegladarki(auto, okna[0].NativeWindowHandle if okna else 0, jarvis.OKNA_PRZEGLADAREK)
-print("przegladarka:", [o.Name for o in okna], adresy, "->", numer, f"{time.time() - start:.1f} s")
+numer = nauka.z_przegladarki(auto, okna, okna[0][0] if okna else 0, jarvis.OKNA_PRZEGLADAREK)
+zawis.kill()
+print("przegladarka:", [o[1] for o in okna], adresy, "->", numer, f"{time.time() - start:.1f} s")
 ImageGrab.grab().save(zdjecia / "film.png")
 subprocess.run(["taskkill", "/f", "/im", "msedge.exe"], capture_output=True)
 assert numer == film
