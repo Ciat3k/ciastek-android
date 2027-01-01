@@ -132,7 +132,7 @@ final class Lektor {
 
     private final Runnable oddaj = () -> {
         if (czeka == 0 && fokus) {
-            audio.abandonAudioFocusRequest(prosba);
+            this.audio.abandonAudioFocusRequest(this.prosba);
             fokus = false;
         }
     };

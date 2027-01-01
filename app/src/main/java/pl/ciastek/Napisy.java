@@ -109,7 +109,7 @@ final class Napisy {
 
     static boolean teSame(List<String> a, List<String> b) {
         double ile = podobne(litery(a), litery(b));
-        if (a.size() != b.size()) return ile > .92;
+        if (a.size() != b.size()) return ile > .95;                // tylko zgubiona albo dodana spacja
         if (ile <= .82) return false;
         for (int i = 0; i < a.size(); i++) if (podobne(litery(a.subList(i, i + 1)), litery(b.subList(i, i + 1))) < .55) return false;
         return true;

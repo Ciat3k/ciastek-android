@@ -80,7 +80,7 @@ def te_same(a, b):
     ile = difflib.SequenceMatcher(None, razem_a, razem_b, autojunk=False).ratio()
     if len(a) == len(b):
         return ile > .8 and all(difflib.SequenceMatcher(None, _litery([x]), _litery([y])).ratio() >= .5 for x, y in zip(a, b))
-    return ile > .9
+    return ile > .95                        # inna liczba slow: tylko zgubiona albo dodana spacja
 
 
 def wybierz(linie, szer, wys):
@@ -205,24 +205,28 @@ class Jezyk:
 # ----- szybkie patrzenie -----
 
 class Widok:
-    """Wycina z obrazu same jasne litery z ciemna obwodka i daje je do odczytu tylko wtedy, gdy sie zmienily.
+    """Czyta napisy tylko wtedy, gdy sie zmienily. Zmiane widzi po jasnych literach z ciemna obwodka, wiec ruch w filmie jej nie myli.
 
-    Dzieki temu tlo filmu nie miesza sie z napisami, a ten sam napis nie jest czytany kilka razy, za kazdym razem troche inaczej."""
+    Dzieki temu ten sam napis nie jest odczytywany w kolko, za kazdym razem troche inaczej. Sam odczyt idzie z calego obrazu, bo z samych liter Windows czyta gorzej."""
 
     def __init__(self, wycinek, czytaj):
         self.wycinek, self.czytaj = wycinek, czytaj      # wycinek() -> obraz albo None, czytaj(obraz) -> linie
         self.stary, self.linie, self.caly_obraz, self.trafienia, self.proba, self.ostatnio = None, [], False, [], 0, time.time()
-        self.ile = 0
+        self.ile, self.poprawki = 0, 0
 
     @staticmethod
     def litery(obraz):
+        """Maly szary obrazek, na ktorym swieca prawie same napisy."""
         from PIL import ImageChops, ImageFilter
-        szary = obraz.convert("L")
-        jasne = szary.point(lambda v: 0 if v < 120 else min(255, int((v - 120) * 2.6)))
-        ciemno_obok = szary.filter(ImageFilter.MinFilter(9)).point(lambda v: 255 if v < 75 else 0)
-        # Jasne niebo tuz przy obwodce tez jest "obok ciemnego", wiec znika razem z cala duza jasna plama
-        plamy = ImageChops.darker(jasne, ImageChops.invert(ciemno_obok)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(11))
-        return ImageChops.subtract(ImageChops.darker(jasne, ciemno_obok), plamy.point(lambda v: 255 if v > 60 else 0))
+        szary = obraz.convert("L").resize((obraz.width // 2, obraz.height // 2))
+        jasne = szary.point(lambda v: 0 if v < 170 else min(255, int((v - 170) * 3)))
+        ciemno_obok = szary.filter(ImageFilter.MinFilter(5)).point(lambda v: 255 if v < 80 else 0)
+        return ImageChops.darker(jasne, ciemno_obok).resize((obraz.width // 8, obraz.height // 8))
+
+    def _czytaj(self, obraz, rozmiar):
+        self.ile += 1
+        linie = self.czytaj(obraz)
+        return linie, *wybierz(linie, *rozmiar)
 
     def __call__(self):
         obraz = self.wycinek()
@@ -230,26 +234,29 @@ class Widok:
             return None
         rozmiar = obraz.width, obraz.height
         if self.caly_obraz:
-            self.ile += 1
-            return self.czytaj(obraz), *rozmiar
-        litery = self.litery(obraz)
-        maly = litery.resize((obraz.width // 8, obraz.height // 8)).tobytes()
+            return self._czytaj(obraz, rozmiar)[0], *rozmiar
+        maly = self.litery(obraz).tobytes()
         suma = sum(maly)
         if suma < len(maly) * .4:           # prawie czarno, wiec napisow nie ma
             self.linie, self.stary = [], None
         elif self.stary is None or sum(abs(a - b) for a, b in zip(maly, self.stary)) > suma * .3:
-            from PIL import ImageChops
-            self.stary, self.ile = maly, self.ile + 1
-            self.linie = self.czytaj(ImageChops.invert(litery))
+            self.stary = maly
+            self.linie, teksty, pewne = self._czytaj(obraz, rozmiar)
+            self.poprawki = 0 if pewne and teksty else 2
+        elif self.poprawki:                 # w odczycie byly smieci albo nic: tlo juz sie ruszylo, wiec probuje znowu
+            self.poprawki -= 1
+            nowe, teksty, pewne = self._czytaj(obraz, rozmiar)
+            if teksty and (pewne or not wybierz(self.linie, *rozmiar)[0]):
+                self.linie, self.poprawki = nowe, 0
         if wybierz(self.linie, *rozmiar)[0]:
             self.ostatnio = time.time()
         elif time.time() - self.ostatnio > 12 and time.time() - self.proba > 1.5:      # napisy moga byc ciemne albo bez obwodki
             self.proba = time.time()
-            tekst = " ".join(wybierz(self.czytaj(obraz), *rozmiar)[0])
+            tekst = " ".join(self._czytaj(obraz, rozmiar)[1])
             if len(_normy(tekst)) > 1 and tekst not in self.trafienia:
                 self.trafienia.append(tekst)
             if len(self.trafienia) >= 3:
-                print("(lektor: nietypowe napisy, czytam cały obraz)")
+                print("(lektor: nietypowe napisy, czytam każdą klatkę)")
                 self.caly_obraz = True
         return self.linie, *rozmiar
 

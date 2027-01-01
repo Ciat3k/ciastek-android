@@ -389,8 +389,12 @@ for nazwa_tla, tlo in (("jasne", (225, 230, 235)), ("ciemne", (20, 20, 30)), ("w
     start = time.time()
     caly = lektor.wybierz(tlumacz.czytaj(o, "pl"), 1000, 270)[0]
     t1 = time.time()
-    maska = lektor.wybierz(tlumacz.czytaj(ImageChops.invert(lektor.Widok.litery(o)), "pl"), 1000, 270)[0]
-    print("lektor, tlo", nazwa_tla, "| caly:", caly, f"{t1 - start:.2f} s | litery:", maska, f"{time.time() - t1:.2f} s")
+    m1, t2 = lektor.Widok.litery(o).tobytes(), time.time()
+    r.rectangle((500, 0, 1000, 150), fill=(120, 30, 30))
+    m2, suma = lektor.Widok.litery(o).tobytes(), sum(m1)
+    pusto = Image.new("RGB", (1000, 270), tlo or (100, 100, 100))
+    print("lektor, tlo", nazwa_tla, "| odczyt:", caly, f"{t1 - start:.2f} s | wykrywanie {t2 - t1:.3f} s, zmiana po ruchu tla {sum(abs(x - y) for x, y in zip(m1, m2)) / max(1, suma):.2f}, po zniknieciu napisu",
+          f"{sum(abs(x - y) for x, y in zip(m1, lektor.Widok.litery(pusto).tobytes())) / max(1, suma):.2f}", "jasnosc", round(suma / len(m1), 1))
 assert [x.split()[0] for x in tlumaczone] == ["Where", "I", "He"] and len(czytane) >= 2
 film.kill()
 probka_mp3 = lektor.nagraj(lektor.PROBKA, "brian", os.path.join(tempfile.mkdtemp(), "y.mp3"))
