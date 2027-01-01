@@ -35,39 +35,63 @@ def podobne(a, b):
     return difflib.SequenceMatcher(None, " ".join(_normy(a)), " ".join(_normy(b))).ratio()
 
 
+def _przetnij(s):
+    """Zdejmuje z brzegow slowa nawiasy i cudzyslowy, ktorych i tak nie czyta sie na glos."""
+    return re.sub(r"[()\[\]{}|*_~^<>„”“«»\"\\]|(?<!\w)'|'(?!\w)", "", s)
+
+
 def oczysc(tekst):
-    """Usuwa smieci z odczytu: pojedyncze znaki i zbitki bez samoglosek, ktore lektor czytalby jako dziwne slowa."""
-    slowa = []
+    """Usuwa smieci z odczytu, ktore lektor czytalby jako dziwne slowa. Zwraca (tekst, czy cos wyrzucil)."""
+    slowa, smieci = [], False
     for s in tekst.split():
-        rdzen = re.sub(r"\W", "", s)
+        s = _przetnij(s)
+        rdzen = re.sub(r"[\W_]", "", s)
         if not rdzen:
-            if s in ("-", "–", "—") and not slowa:
-                slowa.append(s)
+            if s in ("-", "–", "—"):
+                slowa.append("-")
             continue
-        litery = re.sub(r"[\d_]", "", rdzen)
-        if len(litery) == 1 and not re.search(r"\d", rdzen) and litery.lower() not in "aiouwzyeę":
-            continue
-        if len(litery) > 1 and not re.search(r"[aeiouyąęóäöüéèêàâîôû]", litery, re.I) and not (litery.isupper() and len(litery) < 5) and litery.lower() not in ("hm", "hmm", "mhm", "pst", "pss", "ćśś", "cii", "dr", "mr", "mrs", "nr", "św", "brr", "grr", "psst", "ps", "sms", "krk"):
-            continue
-        if sum(c.isalnum() for c in s) < len(s) * .5 and len(s) > 2:
+        litery = re.sub(r"\d", "", rdzen)
+        zle = (len(litery) == 1 and litery == rdzen and litery.lower() not in "aiouwzye"
+               or len(litery) > 1 and not re.search(r"[aeiouyąęóäöüéèêàâîôû]", litery, re.I) and not (litery.isupper() and len(litery) < 5)
+               and litery.lower() not in ("hm", "hmm", "mhm", "pst", "pss", "ćśś", "dr", "mr", "mrs", "nr", "św", "brr", "grr", "psst", "ps", "sms")
+               or re.search(r"[a-ząćęłńóśźżà-ÿ][A-ZĄĆĘŁŃÓŚŹŻÀ-ÝȘŞ]", litery) and not re.match(r"(Mc|Mac|De|La|Le|Di|Du|O)[A-Z]", litery)
+               or re.search(r"[a-zA-Z]\d+[a-zA-Z]", rdzen) and len(rdzen) > 3
+               or sum(c.isalnum() for c in s) < len(s) * .5 and len(s) > 3)
+        if zle:
+            smieci = True
             continue
         slowa.append(s)
-    return " ".join(slowa)
+    while len(slowa) > 1 and re.fullmatch(r"\w|-", slowa[-1]) and not slowa[-1].isdigit():      # litera na koncu to zwykle kawalek tla
+        slowa.pop()
+        smieci = True
+    return " ".join(slowa), smieci
+
+
+_BEZ_OGONKOW = str.maketrans("ąćęłńóśźżâêîôûàèéëïöüäáíúșş", "acelnoszzaeiouaeeeiouaaiuss")
+
+
+def _litery(slowa):
+    return "".join(slowa).translate(_BEZ_OGONKOW)
 
 
 def te_same(a, b):
-    """Te same slowa, najwyzej z bledami odczytu. 'Pokoj jeden' i 'pokoj dwa' to co innego."""
-    return (difflib.SequenceMatcher(None, " ".join(a), " ".join(b)).ratio() > .8 and all(difflib.SequenceMatcher(None, x, y).ratio() >= .5 for x, y in zip(a, b)))
+    """Ta sama kwestia mimo bledow odczytu: bez spacji i ogonkow. 'Pokoj jeden' i 'pokoj dwa' to co innego."""
+    razem_a, razem_b = _litery(a), _litery(b)
+    ile = difflib.SequenceMatcher(None, razem_a, razem_b, autojunk=False).ratio()
+    if len(a) == len(b):
+        return ile > .8 and all(difflib.SequenceMatcher(None, _litery([x]), _litery([y])).ratio() >= .5 for x, y in zip(a, b))
+    return ile > .9
 
 
 def wybierz(linie, szer, wys):
-    """Napisy to najnizsza grupa linijek na srodku. linie: (tekst, x, y, wysokosc, szerokosc) w wycinku o podanych wymiarach."""
-    dobre = []
+    """(linijki napisow, czy odczyt jest pewny). Napisy to najnizsza grupa linijek na srodku. linie: (tekst, x, y, wysokosc, szerokosc) w wycinku o podanych wymiarach."""
+    dobre, smieci = [], False
     for tekst, x, y, h, w in linie:
         litery = sum(c.isalpha() for c in tekst)
         if x < .53 * szer and x + w > .47 * szer and .2 * szer < x + w / 2 < .8 * szer and litery >= 2 and litery >= len(tekst.replace(" ", "")) * .6 and .015 * wys < h < .2 * wys:
-            tekst = oczysc(tekst)
-            if tekst:
+            tekst, zle = oczysc(tekst)
+            smieci = smieci or zle
+            if re.search(r"[^\W\d_]", tekst):
                 dobre.append((y, x, h, tekst))
     dobre.sort()
     grupy = []
@@ -76,7 +100,7 @@ def wybierz(linie, szer, wys):
             grupy[-1].append((y, x, h, tekst))
         else:
             grupy.append([(y, x, h, tekst)])
-    return [t for *_, t in grupy[-1]][-3:] if grupy else []
+    return [t for *_, t in grupy[-1]][-3:] if grupy else [], not smieci
 
 
 class Napisy:
@@ -104,13 +128,12 @@ class Napisy:
 
     def _juz_bylo(self, normy, t):
         """Ta sama kwestia odczytana troche inaczej, jej kawalek albo powrot po zgubionej klatce."""
-        tekst = " ".join(normy)
         for p in self.powiedziane:
-            if t - p[1] > self.PAMIETA:
+            if t - p[1] > (self.PAMIETA if len(normy) < 3 else self.PAMIETA * 2):
                 continue
-            stary = p[0]
-            kawalek = any(te_same(stary[i:i + len(normy)], normy) for i in range(len(stary) - len(normy) + 1))
-            if kawalek or len(stary) < len(normy) and difflib.SequenceMatcher(None, " ".join(stary), tekst).ratio() > .9:
+            stary, n = p[0], len(normy)
+            okna = [stary] + [stary[i:i + d] for d in {n - 1, n, n + 1} if 0 < d <= len(stary) for i in range(len(stary) - d + 1)]
+            if any(te_same(o, normy) for o in okna):
                 p[1] = t                    # dalej ja widac, wiec dalej sie nie liczy
                 return True
         return False
@@ -129,11 +152,11 @@ class Napisy:
                 ile = n
                 break
         self.koncowka = (self.koncowka + [x for _, x in slowa[ile:]])[-40:]
-        self.powiedziane = [p for p in self.powiedziane if t - p[1] <= self.PAMIETA][-8:] + [[normy, t]]
+        self.powiedziane = [p for p in self.powiedziane if t - p[1] <= self.PAMIETA * 2][-8:] + [[normy, t]]
         reszta = " ".join(w for w, _ in slowa[ile:]).strip(" -–—|")
         return [reszta] if re.search(r"[^\W\d_]{2,}|^[^\W\d_]$", reszta) else []
 
-    def widac(self, linie, t):
+    def widac(self, linie, t, pewne=True):
         tekst = " ".join(self.bez_stalych(linie, t))
         if not tekst:
             wynik = [] if self.gotowe else self._oddaj(t)
@@ -156,7 +179,7 @@ class Napisy:
         if not rosnie or wynik or self.gotowe:
             self.start = t
         self.tekst, self.od, self.gotowe = tekst, t, False
-        if not rosnie and re.search(r"[.?!…][\"”']?$", tekst):     # cale zdanie naraz, wiec nie ma na co czekac
+        if not rosnie and pewne and re.search(r"[.?!…][\"”']?$", tekst):     # cale zdanie naraz, wiec nie ma na co czekac
             wynik += self._oddaj(t)
         return wynik
 
@@ -177,6 +200,58 @@ class Jezyk:
         self.ostatnie = (self.ostatnie + [ocena])[-10:]
         suma = sum(self.ostatnie)
         return suma > 0 if suma else ocena > 0 or not en and not obce(tekst)
+
+
+# ----- szybkie patrzenie -----
+
+class Widok:
+    """Wycina z obrazu same jasne litery z ciemna obwodka i daje je do odczytu tylko wtedy, gdy sie zmienily.
+
+    Dzieki temu tlo filmu nie miesza sie z napisami, a ten sam napis nie jest czytany kilka razy, za kazdym razem troche inaczej."""
+
+    def __init__(self, wycinek, czytaj):
+        self.wycinek, self.czytaj = wycinek, czytaj      # wycinek() -> obraz albo None, czytaj(obraz) -> linie
+        self.stary, self.linie, self.caly_obraz, self.trafienia, self.proba, self.ostatnio = None, [], False, [], 0, time.time()
+        self.ile = 0
+
+    @staticmethod
+    def litery(obraz):
+        from PIL import ImageChops, ImageFilter
+        szary = obraz.convert("L")
+        jasne = szary.point(lambda v: 0 if v < 120 else min(255, int((v - 120) * 2.6)))
+        ciemno_obok = szary.filter(ImageFilter.MinFilter(9)).point(lambda v: 255 if v < 75 else 0)
+        # Jasne niebo tuz przy obwodce tez jest "obok ciemnego", wiec znika razem z cala duza jasna plama
+        plamy = ImageChops.darker(jasne, ImageChops.invert(ciemno_obok)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(11))
+        return ImageChops.subtract(ImageChops.darker(jasne, ciemno_obok), plamy.point(lambda v: 255 if v > 60 else 0))
+
+    def __call__(self):
+        obraz = self.wycinek()
+        if obraz is None:
+            return None
+        rozmiar = obraz.width, obraz.height
+        if self.caly_obraz:
+            self.ile += 1
+            return self.czytaj(obraz), *rozmiar
+        litery = self.litery(obraz)
+        maly = litery.resize((obraz.width // 8, obraz.height // 8)).tobytes()
+        suma = sum(maly)
+        if suma < len(maly) * .4:           # prawie czarno, wiec napisow nie ma
+            self.linie, self.stary = [], None
+        elif self.stary is None or sum(abs(a - b) for a, b in zip(maly, self.stary)) > suma * .3:
+            from PIL import ImageChops
+            self.stary, self.ile = maly, self.ile + 1
+            self.linie = self.czytaj(ImageChops.invert(litery))
+        if wybierz(self.linie, *rozmiar)[0]:
+            self.ostatnio = time.time()
+        elif time.time() - self.ostatnio > 12 and time.time() - self.proba > 1.5:      # napisy moga byc ciemne albo bez obwodki
+            self.proba = time.time()
+            tekst = " ".join(wybierz(self.czytaj(obraz), *rozmiar)[0])
+            if len(_normy(tekst)) > 1 and tekst not in self.trafienia:
+                self.trafienia.append(tekst)
+            if len(self.trafienia) >= 3:
+                print("(lektor: nietypowe napisy, czytam cały obraz)")
+                self.caly_obraz = True
+        return self.linie, *rozmiar
 
 
 # ----- glosnosc innych programow -----
@@ -425,7 +500,7 @@ class Lektor:
         self.patrz, self.tlumacz, self.obce, self.glos, self.po_koncu = patrz, tlumacz, obce, glos, koniec
         self.nagraj, self.graj, self.przyciszanie = nagraj, graj, przyciszanie or Przyciszanie()
         self.koniec, self.kwestie, self.nagrane, self.powod = threading.Event(), queue.Queue(), queue.Queue(4), ""
-        self.poprzednie, self.jezyk, self.ile, self.pominiete, self.opoznienia, self.zapytania = [], Jezyk(), 0, 0, [], 0
+        self.poprzednie, self.jezyk, self.ile, self.pominiete, self.opoznienia, self.zapytania, self.odczyty = [], Jezyk(), 0, 0, [], 0, []
 
     def zacznij(self):
         for f in (self._czytaj_ekran, self._przygotuj, self._mow):
@@ -445,24 +520,26 @@ class Lektor:
             start = time.time()
             try:
                 w = self.patrz()
-                zle = 0
+                odczytane, zle = time.time(), 0
             except Exception:
                 zle += 1
                 if zle > 8:
                     raise
                 w = None
-            for tekst in napisy.widac(wybierz(*w), start) if w else []:
+            linie, pewne = wybierz(*w) if w else ([], True)
+            for tekst in napisy.widac(linie, start, pewne) if w else []:
                 ostatnio = start
+                self.odczyty.append(odczytane - start)
                 self.kwestie.put((start, tekst))
             if time.time() - ostatnio > 1800:
                 self.powod = "Od pół godziny nie ma napisów, więc wyłączam lektora"
                 return
-            self.koniec.wait(max(.03, .2 - (time.time() - start)))
+            self.koniec.wait(max(.02, .1 - (time.time() - start)))
 
     def _tempo(self, opoznienie):
         """Im dalej za filmem, tym szybciej mowi."""
         czeka = self.nagrane.qsize() + self.kwestie.qsize()
-        return 50 if opoznienie > 4 or czeka > 2 else 35 if opoznienie > 2.5 or czeka > 1 else 20 if opoznienie > 1.5 or czeka else 8
+        return 55 if opoznienie > 3 or czeka > 2 else 40 if opoznienie > 1.8 or czeka > 1 else 28 if opoznienie > 1 or czeka else 18
 
     def _przygotuj(self):
         """Kilka zdan nagrywa naraz, ale oddaje po kolei."""

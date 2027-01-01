@@ -395,6 +395,50 @@ public final class EkranService extends AccessibilityService {
         return wynik[0];
     }
 
+    /** Dół ekranu do czytania napisów z filmu. Nic nie zapisuje. kod[0]: powód, gdy Android odmówił. */
+    Bitmap klatka(int[] kod) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null;
+        final Bitmap[] wynik = {null};
+        final CountDownLatch gotowe = new CountDownLatch(1);
+        try {
+            zrobKlatke(wynik, kod, gotowe);
+            gotowe.await(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (RuntimeException e) {
+            Dziennik.pisz("Klatka: " + e);
+        }
+        return wynik[0];
+    }
+
+    @android.annotation.TargetApi(30)
+    private void zrobKlatke(Bitmap[] wynik, int[] kod, CountDownLatch gotowe) {
+        takeScreenshot(Display.DEFAULT_DISPLAY, Runnable::run, new TakeScreenshotCallback() {
+            @Override public void onSuccess(ScreenshotResult r) {
+                try (HardwareBuffer h = r.getHardwareBuffer()) {
+                    Bitmap b = Bitmap.wrapHardwareBuffer(h, r.getColorSpace());
+                    if (b == null) return;
+                    Bitmap cale = b.copy(Bitmap.Config.ARGB_8888, false);
+                    b.recycle();
+                    int sz = cale.getWidth(), w = cale.getHeight();
+                    android.graphics.Matrix m = new android.graphics.Matrix();
+                    float s = Math.min(1, 1280f / (sz * .84f));
+                    m.setScale(s, s);
+                    wynik[0] = Bitmap.createBitmap(cale, (int) (sz * .08), (int) (w * .58), (int) (sz * .84), w - (int) (w * .58), m, true);
+                    if (wynik[0] != cale) cale.recycle();
+                } catch (RuntimeException e) {
+                    Dziennik.pisz("Klatka: " + e);
+                } finally {
+                    gotowe.countDown();
+                }
+            }
+            @Override public void onFailure(int k) {
+                kod[0] = k;
+                gotowe.countDown();
+            }
+        });
+    }
+
     @android.annotation.TargetApi(30)
     private void zrobZdjecie(byte[][] wynik, CountDownLatch gotowe) {
         takeScreenshot(Display.DEFAULT_DISPLAY, Runnable::run, new TakeScreenshotCallback() {

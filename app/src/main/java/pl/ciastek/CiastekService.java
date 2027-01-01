@@ -277,6 +277,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             sluch.zamknij();
             if (czuwanie.isHeld()) czuwanie.release();
             glos.zamknij();
+            if (lektor != null) lektor.zakoncz("");
             unregisterReceiver(ekran);
             okolica.stop();
             dodatki.cicho();
@@ -607,6 +608,39 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         glosnoDo = teraz() + 1500;                                   // to jedno zdanie jeszcze powie na głos
         Dziennik.pisz("Tryb słuchania");
         return "Dobra, słucham i nic nie mówię. Na koniec powiedz: możesz już mówić, albo mnie dotknij";
+    }
+
+    // ----- lektor -----
+
+    private volatile Lektor lektor;
+
+    String wlaczLektora() {
+        if (lektor != null) return "Lektor już działa";
+        if (android.os.Build.VERSION.SDK_INT < 30) return "Do lektora potrzebny jest Android 11 albo nowszy";
+        if (EkranService.ja == null) return bezEkranu();
+        h.postDelayed(() -> {                                        // najpierw dokończy zdanie
+            if (lektor != null || !dziala) return;
+            lektor = new Lektor(this, u, powod -> {
+                lektor = null;
+                if (!powod.isEmpty()) zadanie(() -> mow(powod));
+            });
+            lektor.zacznij();
+            spij();
+        }, 6500);
+        return "Włączam lektora. Włącz film na cały ekran, z napisami. Żeby skończyć, powiedz: Ciastek, wyłącz lektora";
+    }
+
+    String wylaczLektora() {
+        Lektor l = lektor;
+        if (l == null) return "Lektor jest wyłączony";
+        lektor = null;
+        l.zakoncz("");
+        return "Lektor wyłączony";
+    }
+
+    String zmienLektora() {
+        h.post(() -> Lektor.nastepny(this, u, lektor, t -> zadanie(() -> mow(t))));
+        return "";
     }
 
     private void koniecSluchania() {
@@ -1158,7 +1192,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
                 + "dodaj do listy [rzecz]; co na liście; zapamiętaj [fakt]; zapamiętaj to miejsce jako [nazwa] (zapisuje, gdzie teraz jest, np. dom); nawiguj do [miejsce]; zadzwoń do [imię w mianowniku albo numer]; kliknij [napis]; "
                 + "wpisz [tekst]; wstecz; pulpit; przewiń w dół; przewiń w górę; zrób zdjęcie (aparatem); zesraj się (żart, gdy mówi zesraj się albo nie zesraj się); zrób selfie; przeczytaj to (czyta na głos cały tekst z ekranu); przeczytaj najważniejsze (skrót tekstu z ekranu); rozwiąż problem [pełna treść] (gdy prosi, żeby dobrze pomyśleć, albo zadanie jest wieloetapowe: matematyka, logika, planowanie, błąd w kodzie); narysuj [opis] (tworzy obrazek); zrób to samo, ale [zmiana] (poprawia ostatni obrazek); "
                 + "naucz się [pełny opis] (gdy prosi, żebyś się czegoś nauczył, albo ustala, co masz robić po jakichś słowach, np. jak powiem X to zrób Y); "
-                + "umiejętność [nazwa z listy nauczonych, gdy o nią prosi]; zmień umiejętność [nazwa]: [co zmienić]; zapomnij umiejętność [nazwa]; zrób ss (zrzut ekranu); co to za film (rozpoznaje film z ekranu); zły film (gdy użytkownik mówi, że podany przez Ciebie tytuł filmu jest błędny); to film [tytuł] (gdy sam poda właściwy tytuł); gdzie obejrzeć [tytuł]; porównaj ceny [produkt]; przeczytaj powiadomienia; "
+                + "umiejętność [nazwa z listy nauczonych, gdy o nią prosi]; zmień umiejętność [nazwa]: [co zmienić]; zapomnij umiejętność [nazwa]; zrób ss (zrzut ekranu); lektor (czyta na głos napisy z filmu); wyłącz lektora; zmień lektora; co to za film (rozpoznaje film z ekranu); zły film (gdy użytkownik mówi, że podany przez Ciebie tytuł filmu jest błędny); to film [tytuł] (gdy sam poda właściwy tytuł); gdzie obejrzeć [tytuł]; porównaj ceny [produkt]; przeczytaj powiadomienia; "
                 + "wyślij sms do [kto]: [treść]; popatrz przez aparat (mówi, co widać); tłumacz rozmowę na [język]; tryb jazdy; wyłącz tryb jazdy; gdzie jesteś (dzwoni, żeby znaleźć telefon); "
                 + "quiz; zgadnij liczbę; kamień papier nożyce; jak się czujesz; załóż [strój]; na komputerze [polecenie dla komputera użytkownika]; idź na komputer; zatańcz; podskocz; salto; pomachaj; pospaceruj; stój; pokaż się; schowaj się; idź spać (gdy każe Ci spać albo kończy rozmowę); wyłącz się (tylko wyłączenie Ciebie); "
                 + "zerknij na ekran (gdy chce, żebyś patrzył na jego ekran, ale o nic nie pyta); co jest na ekranie (gdy pyta o coś, co ma na ekranie); "

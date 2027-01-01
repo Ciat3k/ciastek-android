@@ -1,0 +1,235 @@
+package pl.ciastek;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Zamienia napisy odczytywane z ekranu co chwilę na kwestie dla lektora, każdą tylko raz. Te same zasady co w lektor.py na komputerze. */
+final class Napisy {
+    private static final double PAMIETA = 2.5;                       // tyle sekund musi nie być kwestii, żeby powtórzona w filmie liczyła się od nowa
+
+    static final class Linia {
+        final String tekst;
+        final int x, y, wys, szer;
+        Linia(String tekst, int x, int y, int wys, int szer) {
+            this.tekst = tekst;
+            this.x = x;
+            this.y = y;
+            this.wys = wys;
+            this.szer = szer;
+        }
+    }
+
+    // ----- pojedynczy odczyt -----
+
+    static List<String> slowa(String t) {
+        List<String> l = new ArrayList<>();
+        Matcher m = Pattern.compile("[\\p{L}\\p{N}_]+").matcher(t.toLowerCase(Tekst.PL));
+        while (m.find()) l.add(m.group());
+        return l;
+    }
+
+    private static boolean zle(String s, String rdzen) {
+        String litery = rdzen.replaceAll("\\p{N}", "");
+        if (litery.length() == 1) return litery.equals(rdzen) && !"aiouwzye".contains(litery.toLowerCase(Tekst.PL));
+        if (litery.length() > 1 && !litery.matches("(?iu).*[aeiouyąęóäöüéèêàâîôû].*") && !(litery.equals(litery.toUpperCase(Tekst.PL)) && litery.length() < 5)
+                && !litery.toLowerCase(Tekst.PL).matches("hmm?|mhm|pss?t?|ćśś|dr|mrs?|nr|św|brr|grr|sms")) return true;
+        if (Pattern.compile("\\p{Ll}\\p{Lu}").matcher(litery).find() && !litery.matches("(Mc|Mac|De|La|Le|Di|Du|O)\\p{Lu}.*")) return true;
+        if (rdzen.length() > 3 && Pattern.compile("[a-zA-Z]\\d+[a-zA-Z]").matcher(rdzen).find()) return true;
+        return s.length() > 3 && rdzen.length() < s.length() * .5;
+    }
+
+    /** Bez śmieci z tła. pewne[0] = false, gdy coś wyrzucił. */
+    static String oczysc(String tekst, boolean[] pewne) {
+        List<String> l = new ArrayList<>();
+        for (String s : tekst.split("\\s+")) {
+            s = s.replaceAll("[()\\[\\]{}|*_~^<>„”“«»\"\\\\]|(?<![\\p{L}\\p{N}])'|'(?![\\p{L}\\p{N}])", "");
+            String rdzen = s.replaceAll("[^\\p{L}\\p{N}]", "");
+            if (rdzen.isEmpty()) {
+                if (s.matches("[-–—]")) l.add("-");
+            } else if (zle(s, rdzen)) pewne[0] = false;
+            else l.add(s);
+        }
+        while (l.size() > 1 && l.get(l.size() - 1).matches("[^\\d]")) {
+            l.remove(l.size() - 1);
+            pewne[0] = false;
+        }
+        return String.join(" ", l);
+    }
+
+    /** Napisy to najniższa grupa linijek na środku wycinka. */
+    static List<String> wybierz(List<Linia> linie, int szer, int wys, boolean[] pewne) {
+        List<Linia> dobre = new ArrayList<>();
+        for (Linia a : linie) {
+            long litery = a.tekst.chars().filter(Character::isLetter).count();
+            double srodek = a.x + a.szer / 2.0;
+            if (!(a.x < .53 * szer && a.x + a.szer > .47 * szer && srodek > .2 * szer && srodek < .8 * szer && litery >= 2
+                    && litery >= a.tekst.replace(" ", "").length() * .6 && a.wys > .02 * wys && a.wys < .3 * wys)) continue;
+            String t = oczysc(a.tekst, pewne);
+            if (t.chars().anyMatch(Character::isLetter)) dobre.add(new Linia(t, a.x, a.y, a.wys, a.szer));
+        }
+        dobre.sort((a, b) -> a.y - b.y);
+        List<Linia> grupa = new ArrayList<>();
+        for (Linia a : dobre) {
+            Linia p = grupa.isEmpty() ? null : grupa.get(grupa.size() - 1);
+            if (p != null && !(a.y - p.y < p.wys * 2.1 && Math.abs(a.wys - p.wys) < p.wys * .6)) grupa.clear();
+            grupa.add(a);
+        }
+        List<String> w = new ArrayList<>();
+        for (Linia a : grupa.subList(Math.max(0, grupa.size() - 3), grupa.size())) w.add(a.tekst);
+        return w;
+    }
+
+    // ----- porównywanie -----
+
+    /** Jak SequenceMatcher.ratio: ile wspólnych liter w kolejności, od 0 do 1. */
+    static double podobne(String a, String b) {
+        if (a.length() + b.length() == 0) return 1;
+        int[] d = new int[b.length() + 1];
+        for (int i = 1; i <= a.length(); i++) {
+            int przek = 0;
+            for (int j = 1; j <= b.length(); j++) {
+                int t = d[j];
+                d[j] = a.charAt(i - 1) == b.charAt(j - 1) ? przek + 1 : Math.max(d[j], d[j - 1]);
+                przek = t;
+            }
+        }
+        return 2.0 * d[b.length()] / (a.length() + b.length());
+    }
+
+    private static String litery(List<String> l) {
+        return java.text.Normalizer.normalize(String.join("", l).replace('ł', 'l'), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+    }
+
+    static boolean teSame(List<String> a, List<String> b) {
+        double ile = podobne(litery(a), litery(b));
+        if (a.size() != b.size()) return ile > .92;
+        if (ile <= .82) return false;
+        for (int i = 0; i < a.size(); i++) if (podobne(litery(a.subList(i, i + 1)), litery(b.subList(i, i + 1))) < .55) return false;
+        return true;
+    }
+
+    // ----- kolejne chwile -----
+
+    private static final class Powiedziana {
+        final List<String> slowa;
+        double kiedy;
+        Powiedziana(List<String> slowa, double kiedy) {
+            this.slowa = slowa;
+            this.kiedy = kiedy;
+        }
+    }
+
+    private String tekst = "";
+    private double od, start, pustoOd = -1;
+    private boolean gotowe = true;
+    private final List<String> koncowka = new ArrayList<>();
+    private final List<Powiedziana> powiedziane = new ArrayList<>();
+    private final Map<String, double[]> stale = new LinkedHashMap<>();
+
+    private List<String> bezStalych(List<String> linie, double t) {
+        List<String> w = new ArrayList<>();
+        for (String l : linie) {
+            double[] s = stale.computeIfAbsent(String.join("", slowa(l)), k -> new double[]{t, t});
+            if (t - s[1] > 3) s[0] = t;
+            s[1] = t;
+            if (t - s[0] < 15) w.add(l);
+        }
+        if (stale.size() > 300) stale.values().removeIf(s -> t - s[1] > 30);
+        return w;
+    }
+
+    private boolean juzBylo(List<String> n, double t) {
+        for (Powiedziana p : powiedziane) {
+            if (t - p.kiedy > (n.size() < 3 ? PAMIETA : PAMIETA * 2)) continue;
+            boolean ta = teSame(p.slowa, n);
+            for (int d = Math.max(1, n.size() - 1); !ta && d <= Math.min(p.slowa.size(), n.size() + 1); d++)
+                for (int i = 0; !ta && i + d <= p.slowa.size(); i++) ta = teSame(p.slowa.subList(i, i + d), n);
+            if (ta) {
+                p.kiedy = t;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void oddaj(double t, List<String> wynik) {
+        gotowe = true;
+        String[] cale = tekst.trim().split("\\s+");
+        List<String> n = new ArrayList<>(), normy = new ArrayList<>();
+        for (String s : cale) {
+            String x = String.join("", slowa(s));
+            n.add(x);
+            if (!x.isEmpty()) normy.add(x);
+        }
+        if (normy.isEmpty() || juzBylo(normy, t)) return;
+        int ile = 0;
+        for (int k = Math.min(n.size(), koncowka.size()); k > 0 && ile == 0; k--) {
+            List<String> a = koncowka.subList(koncowka.size() - k, koncowka.size()), b = n.subList(0, k);
+            if (podobne(a.get(k - 1), b.get(k - 1)) > .7 && podobne(String.join(" ", a), String.join(" ", b)) > .9) ile = k;
+        }
+        koncowka.addAll(n.subList(ile, n.size()));
+        while (koncowka.size() > 40) koncowka.remove(0);
+        powiedziane.removeIf(p -> t - p.kiedy > PAMIETA * 2);
+        powiedziane.add(new Powiedziana(normy, t));
+        String reszta = String.join(" ", Arrays.asList(cale).subList(ile, cale.length)).replaceAll("^[ \\-–—]+|[ \\-–—]+$", "");
+        if (reszta.chars().anyMatch(Character::isLetter)) wynik.add(reszta);
+    }
+
+    /** t w sekundach. Zwraca kwestie do przeczytania. */
+    List<String> widac(List<String> linie, double t, boolean pewne) {
+        List<String> wynik = new ArrayList<>();
+        String nowy = String.join(" ", bezStalych(linie, t));
+        if (nowy.isEmpty()) {
+            if (!gotowe) oddaj(t, wynik);
+            if (pustoOd < 0) pustoOd = t;
+            tekst = "";
+            if (t - pustoOd > PAMIETA) koncowka.clear();
+            return wynik;
+        }
+        pustoOd = -1;
+        List<String> stare = slowa(tekst), nowe = slowa(nowy);
+        if (!tekst.isEmpty() && nowe.size() <= stare.size() && podobne(String.join(" ", nowe), String.join(" ", stare)) > .93) {
+            if (gotowe) juzBylo(nowe, t);
+            else if (t - od >= .15) oddaj(t, wynik);
+            return wynik;
+        }
+        boolean rosnie = !stare.isEmpty() && nowe.size() > stare.size() && podobne(String.join(" ", nowe.subList(0, stare.size())), String.join(" ", stare)) > .87;
+        if (!gotowe && (!rosnie || t - start > 4)) oddaj(t, wynik);
+        if (!rosnie || !wynik.isEmpty() || gotowe) start = t;
+        tekst = nowy;
+        od = t;
+        gotowe = false;
+        if (!rosnie && pewne && nowy.matches(".*[.?!…]")) oddaj(t, wynik);
+        return wynik;
+    }
+
+    // ----- język -----
+
+    private static final Set<String> PL = new HashSet<>(Arrays.asList(("nie się jest co to mi cię już tak ja ty ona oni go mu jak gdzie kto czy ale tu tam jestem jesteś są był była było być mam masz ma mamy wiem wiesz chcę chcesz może "
+            + "muszę musisz musimy dobra dobrze dzięki proszę przepraszam na za do od po przy przez bez dla który która które tego tej tym ten ta te mnie ciebie jego jej nas was ich tylko teraz").split(" ")));
+    private static final Set<String> EN = new HashSet<>(Arrays.asList(("the you is are what and of have has with this that for it my your we they not don t can i m re s was were be been will would could his him her she he them there where "
+            + "who why how get got know all").split(" ")));
+    private final List<Integer> oceny = new ArrayList<>();
+
+    /** W razie wątpliwości polski, bo niepotrzebne tłumaczenie kosztuje czas i limit. */
+    boolean polski(String t) {
+        int pl = t.matches("(?iu).*[ąćęłńóśźż].*") ? 1 : 0, en = 0;
+        List<String> s = slowa(t);
+        for (String x : s) {
+            if (PL.contains(x)) pl++;
+            if (EN.contains(x)) en++;
+        }
+        int ocena = pl > 0 && en < 2 ? 1 : en > 0 ? -1 : 0, suma = 0;
+        oceny.add(ocena);
+        if (oceny.size() > 10) oceny.remove(0);
+        for (int o : oceny) suma += o;
+        return suma != 0 ? suma > 0 : ocena > 0 || en == 0 && s.size() < 4;
+    }
+}

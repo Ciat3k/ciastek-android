@@ -362,9 +362,12 @@ uch = next(h for h, t, _ in jarvis.lista_okien() if t == "Film testowy")
 czytane, tlumaczone, koniec_l = [], [], []
 
 
-def patrz():
+def wycinek():
     o = kurs.zdjecie(uch)
-    return tlumacz.czytaj(o.crop((0, int(o.height * .55), o.width, o.height)), "pl"), o.width, o.height
+    return o.crop((int(o.width * .1), int(o.height * .6), int(o.width * .9), o.height))
+
+
+patrz = lektor.Widok(wycinek, lambda o: tlumacz.czytaj(o, "pl"))
 
 
 l = lektor.Lektor(patrz, lambda n, p: (tlumaczone.extend(n), ["Kwestia numer " + str(len(tlumaczone))] * len(n))[1], tlumacz.obce, lambda: "brian", koniec_l.append,
@@ -374,6 +377,20 @@ time.sleep(18)
 l.koniec.set()
 time.sleep(1)
 print("lektor:", tlumaczone, czytane, "opoznienia", [round(x, 1) for x in l.opoznienia], tlumacz.jezyk_czytania("pl"), koniec_l, "| przyciszanie dziala:", l.przyciszanie.dziala)
+print("lektor, odczytow:", patrz.ile, "calosc:", patrz.caly_obraz, "odczyt", [round(x, 2) for x in l.odczyty])
+from PIL import Image, ImageChops, ImageDraw, ImageFont
+czcionka = ImageFont.truetype("arial.ttf", 34)
+for nazwa_tla, tlo in (("jasne", (225, 230, 235)), ("ciemne", (20, 20, 30)), ("wzor", None)):
+    o = Image.effect_noise((1000, 270), 90).convert("RGB") if tlo is None else Image.new("RGB", (1000, 270), tlo)
+    r = ImageDraw.Draw(o)
+    for x in range(0, 1000, 70):
+        r.rectangle((x, 0, x + 30, 120), fill=(255, 255, 250))
+    r.text((230, 190), "Zabieraj się stąd, zanim cię rozwalę!", font=czcionka, fill="white", stroke_width=3, stroke_fill="black")
+    start = time.time()
+    caly = lektor.wybierz(tlumacz.czytaj(o, "pl"), 1000, 270)[0]
+    t1 = time.time()
+    maska = lektor.wybierz(tlumacz.czytaj(ImageChops.invert(lektor.Widok.litery(o)), "pl"), 1000, 270)[0]
+    print("lektor, tlo", nazwa_tla, "| caly:", caly, f"{t1 - start:.2f} s | litery:", maska, f"{time.time() - t1:.2f} s")
 assert [x.split()[0] for x in tlumaczone] == ["Where", "I", "He"] and len(czytane) >= 2
 film.kill()
 probka_mp3 = lektor.nagraj(lektor.PROBKA, "brian", os.path.join(tempfile.mkdtemp(), "y.mp3"))

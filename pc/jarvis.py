@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 42 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 43 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -5645,18 +5645,19 @@ def wlacz_lektora():
     if not any(h == okno and klasa not in ("Progman", "WorkerW", "Shell_TrayWnd", "TkTopLevel") for h, _, klasa in lista_okien()):
         return "Kliknij najpierw okno z filmem i powiedz jeszcze raz: lektor"
 
-    def patrz():
+    def wycinek():
         if ctypes.windll.user32.GetForegroundWindow() != okno:
             return None
-        obraz = kursy.zdjecie(okno)
-        szer, wys = obraz.size
+        from PIL import ImageGrab
+        l, g, p, d = kursy.prostokat(okno)
+        szer, wys = p - l, d - g
         if szer < 300 or wys < 200:
             return None
-        wycinek = obraz.crop((int(szer * .08), int(wys * .55), int(szer * .92), wys))
-        if wycinek.width > 1100:            # mniejszy obrazek czyta sie szybciej, a napisy i tak sa duze
-            skala = 1100 / wycinek.width
-            wycinek = wycinek.resize((1100, int(wycinek.height * skala)))
-        return tlumacz.czytaj(wycinek, "pl"), wycinek.width, int(wycinek.height / .45)
+        obraz = ImageGrab.grab((l + int(szer * .1), g + int(wys * .6), p - int(szer * .1), d), all_screens=True).convert("RGB")
+        if obraz.width > 1000:              # mniejszy obrazek czyta sie szybciej, a napisy i tak sa duze
+            obraz = obraz.resize((1000, int(obraz.height * 1000 / obraz.width)))
+        return obraz
+    patrz = lektor.Widok(wycinek, lambda o: tlumacz.czytaj(o, "pl"))
 
     def przetlumacz(nowe, poprzednie):
         _lektor.zapytania += 1
@@ -5688,7 +5689,7 @@ def _po_lektorze(ktory, powod):
     TRYB, _tryb_cichy = _lektor_przed
     postac("wroc")
     o = ktory.opoznienia
-    print(f"(lektor: przeczytane {ktory.ile}, pominięte {ktory.pominiete}, zapytań do Gemini {ktory.zapytania}" + (f", opóźnienie średnio {sum(o) / len(o):.1f} s, największe {max(o):.1f} s)" if o else ")"))
+    print(f"(lektor: przeczytane {ktory.ile}, pominięte {ktory.pominiete}, zapytań do Gemini {ktory.zapytania}" + (f", opóźnienie średnio {sum(o) / len(o):.1f} s, największe {max(o):.1f} s" if o else "") + (f", odczyt {sum(ktory.odczyty) / len(ktory.odczyty):.2f} s)" if ktory.odczyty else ")"))
     if powod:
         wiadomosci.put(powod)
 
@@ -5716,7 +5717,7 @@ def komendy_nowe(k, oryginal):
         return NIE_ZNAM
     if re.fullmatch(r"(?:(?:włącz|uruchom|zrób|daj|zacznij|odpal) )?(?:mi )?(?:tryb )?lektor(?:a|em)?(?: do (?:filmu|serialu))?|(?:bądź|zostań|rób|będziesz)(?: mi| moim| dla mnie)? (?:za )?(?:moim )?lektor(?:em|a)|czytaj (?:mi )?(?:na głos )?(?:te )?napisy(?: na głos| z filmu)?", k):
         return wlacz_lektora() if lektor else NIE_ZNAM
-    if re.fullmatch(r"(?:wyłączy?|zakończ|skończ|zatrzymaj|koniec|stop)(?: tego| tryb)? [lr]ektor\w*|(?:przestań|skończ|nie) (?:już )?(?:czytać|czytaj) (?:tych |te )?napis\w*", k):
+    if re.fullmatch(r"(?:wyłącz\w*|zakończ|skończ|zatrzymaj|koniec|stop)(?: tego| tryb)? [lr]ektor\w*|(?:przestań|skończ|nie) (?:już )?(?:czytać|czytaj) (?:tych |te )?napis\w*", k):
         if not _lektor:
             return "Lektor jest wyłączony"
         ktory = _lektor

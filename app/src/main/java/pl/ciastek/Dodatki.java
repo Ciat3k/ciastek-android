@@ -159,6 +159,10 @@ final class Dodatki {
         if (k.matches("(zagrajmy|zagramy|pograjmy)( w coś)?|chcę zagrać z tobą|w co możemy zagrać")) return "Znam trzy gry. Powiedz: kamień papier nożyce, zgadnij liczbę albo quiz";
 
         if (Tekst.sluchanie(k, false).equals("wlacz")) return s.sluchajCicho();
+        if (k.matches("(?:(?:włącz|uruchom|zrób|daj|zacznij|odpal) )?(?:mi )?(?:tryb )?[lr]ektor(?:a|em)?(?: do (?:filmu|serialu))?|(?:bądź|zostań|rób)(?: mi| moim| dla mnie)? (?:za )?(?:moim )?[lr]ektor(?:em|a)|czytaj (?:mi )?(?:na głos )?(?:te )?napisy(?: na głos| z filmu)?"))
+            return s.wlaczLektora();
+        if (k.matches("(?:wyłącz\\S*|zakończ|skończ|zatrzymaj|koniec|stop)(?: tego| tryb)? [lr]ektor\\S*|(?:przestań|skończ|nie) (?:już )?(?:czytać|czytaj) (?:tych |te )?napis\\S*")) return s.wylaczLektora();
+        if (k.matches("(?:zmie[ńn]i?|inny|następny|przełącz) (?:głos )?[lr]ektor\\S*")) return s.zmienLektora();
         if (Nauka.chce(k)) return u.p.getString("pc_kod", "").isEmpty() ? "Notatki robię na komputerze, bo tam piszę kod. " + brakPc() : akcje.nauka();
         if (Nauka.pytaOPoradniki(k)) return pc(k);
         String poprawka = poprawkaFilmu(k, oryg);
