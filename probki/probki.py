@@ -8,22 +8,16 @@ import urllib.request
 from pathlib import Path
 
 import sherpa_onnx
+import numpy
 import soundfile
 
 print("sherpa-onnx", sherpa_onnx.__version__)
 baza = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
-for v in (sherpa_onnx.__version__.split("+")[0], "1.12.20", "1.12.10"):
-    for n in (f"sherpa-onnx-{v}.aar", f"sherpa-onnx-static-link-onnxruntime-{v}.aar"):
-        try:
-            with urllib.request.urlopen(baza + f"v{v}/{n}") as o:
-                d = o.read()
-            print("AAR", n, len(d), hashlib.sha256(d).hexdigest())
-        except Exception as blad:
-            print("AAR", n, blad)
 TEKST = "Co ty tu robisz? Nie wiem, co się stało, ale musimy stąd uciekać. Cholera, za późno!"
 os.makedirs("wynik", exist_ok=True)
-for g in ("darkman-medium", "mc_speech-medium", "jarvis_wg_glos-medium", "meski_wg_glos-medium", "bass-high", "gosia-medium", "justyna_wg_glos-medium", "zenski_wg_glos-medium"):
-    for dop in ("", "-int8"):
+razem, LICZBY = [], "jeden dwa trzy cztery pięć sześć siedem osiem".split()
+for nr, g in enumerate(("darkman-medium", "mc_speech-medium", "jarvis_wg_glos-medium", "meski_wg_glos-medium", "bass-high", "gosia-medium", "justyna_wg_glos-medium", "zenski_wg_glos-medium")):
+    for dop in ("",):
         n = f"vits-piper-pl_PL-{g}{dop}"
         try:
             urllib.request.urlretrieve(baza + f"tts-models/{n}.tar.bz2", "m.tar.bz2")
@@ -42,9 +36,13 @@ for g in ("darkman-medium", "mc_speech-medium", "jarvis_wg_glos-medium", "meski_
             k = sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(vits=sherpa_onnx.OfflineTtsVitsModelConfig(model=str(m), tokens=str(f / "tokens.txt"), data_dir=str(f / "espeak-ng-data")), num_threads=2))
             t = sherpa_onnx.OfflineTts(k)
             start = time.time()
-            a = t.generate(TEKST, sid=0, speed=1.1)
+            a = t.generate(f"Głos numer {LICZBY[nr]}. " + TEKST, sid=0, speed=1.1)
             print(f"   {len(a.samples) / a.sample_rate:.1f} s dzwieku w {time.time() - start:.2f} s, {a.sample_rate} Hz")
-            soundfile.write("x.wav", a.samples, a.sample_rate)
-            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", "x.wav", "-b:a", "96k", f"wynik/{g}{dop}.mp3"], check=True)
+            x = numpy.array(a.samples)
+            x *= .1 / max(1e-6, float(numpy.sqrt(numpy.mean(x ** 2))))      # wszystkie tak samo glosne
+            n2 = int(len(x) * 22050 / a.sample_rate)
+            x = numpy.interp(numpy.linspace(0, len(x) - 1, n2), numpy.arange(len(x)), x)
+            razem += [numpy.clip(x, -1, 1), numpy.zeros(22050)]
         except Exception as blad:
             print("  ", repr(blad)[:300])
+soundfile.write("wynik/Glosy lektora.mp3", numpy.concatenate(razem), 22050)
