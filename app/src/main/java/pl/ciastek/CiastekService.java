@@ -640,6 +640,12 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         return "Lektor wyłączony";
     }
 
+    String uczuciaLektora(boolean tak) {
+        u.ustaw("lektor_uczucia", tak);
+        GlosLektora.uczucia = tak;
+        return tak ? "Dobra, lektor będzie czytał z uczuciem" : "Dobra, lektor będzie czytał spokojnie";
+    }
+
     String wymowaLektora(String imie, String jak) {
         Wymowa w = new Wymowa(u.p.getString("lektor_wymowa", ""));
         w.dodaj(imie + "=" + jak);
@@ -734,6 +740,10 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     @Override public void zdanie(String t, byte[] wav, boolean szeptem) {
         if (mysli) return;
         if (lektor != null) {
+            if (t.matches("(?:.* )?(?:włącz|wyłącz)\\S* (?:uczuci|emocj)\\S*(?: lektor\\S*)?")) {
+                zadanie(() -> uczuciaLektora(!t.contains("wyłącz")));
+                return;
+            }
             java.util.regex.Matcher m = O_LEKTORZE.matcher(t);
             if (!m.matches() || t.split(" ").length > 7) return;
             Dziennik.pisz("Ty: " + t);

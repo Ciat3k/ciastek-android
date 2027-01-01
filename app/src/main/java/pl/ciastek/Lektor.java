@@ -57,6 +57,7 @@ final class Lektor {
         this.c = c;
         this.u = u;
         this.poKoncu = poKoncu;
+        GlosLektora.uczucia = u.p.getBoolean("lektor_uczucia", true);
         wymowa = new Wymowa(u.p.getString("lektor_wymowa", ""));
         audio = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         AudioAttributes a = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
@@ -159,7 +160,7 @@ final class Lektor {
                     GlosLektora[] g = {null};
                     java.util.concurrent.CountDownLatch koniec = new java.util.concurrent.CountDownLatch(1);
                     g[0] = new GlosLektora(c, nazwa, a, koniec::countDown);
-                    g[0].mow("Głos lektora numer " + GlosLektora.LICZBY.get(nr) + ". Co ty tu robisz? Nie wiem, co się stało, ale musimy stąd uciekać.", 1.1f);
+                    g[0].mow("Głos lektora numer " + GlosLektora.LICZBY.get(nr) + ". Co ty tu robisz? Ja tylko… Nieważne. Uciekaj stąd!", 1.1f);
                     koniec.await(25, TimeUnit.SECONDS);
                     g[0].zamknij();
                 }
@@ -240,7 +241,7 @@ final class Lektor {
         Bundle b = new Bundle();
         b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1f);
         czeka++;
-        if (tts.speak(t, TextToSpeech.QUEUE_ADD, b, "l" + nr++) != TextToSpeech.SUCCESS) {
+        if (tts.speak(t.replace('…', '.').replace("?!", "?"), TextToSpeech.QUEUE_ADD, b, "l" + nr++) != TextToSpeech.SUCCESS) {
             koniecKwestii();
             return;
         }

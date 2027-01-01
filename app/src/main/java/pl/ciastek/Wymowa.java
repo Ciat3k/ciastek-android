@@ -134,11 +134,11 @@ final class Wymowa {
         StringBuffer o = new StringBuffer();
         while (m.find()) {
             String s = m.group();
-            m.appendReplacement(o, s.contains("?") ? "?" : s.contains("!") ? "!" : s.contains("..") || s.contains("…") ? "…" : s.contains(".") ? "." : ",");
+            m.appendReplacement(o, s.contains("?") ? s.contains("!") ? "?!" : "?" : s.contains("!") ? "!" : s.contains("..") || s.contains("…") ? "…" : s.contains(".") ? "." : ",");
         }
         t = m.appendTail(o).toString();
         t = t.replaceAll("(?<=[.?!…,:]) ?[-–—]+ ?(?=\\p{L})", " ").replaceAll("(?<=\\p{L}) [-–—]+ ?(?=\\p{Lu})", ". ").replaceAll("^[ \\-–—.,]+|(?<=[.?!…])[ \\-–—]+$|[ \\-–—,]+$", "");
-        t = t.replaceAll("(?<=\\p{L})[-–—](?=\\p{L})", " ").replaceAll(" [-–—]+ ", ", ").replace('…', '.');      // wielokropek też bywa czytany
+        t = t.replaceAll("(?<=\\p{L})[-–—](?=\\p{L})", " ").replaceAll(" [-–—]+ ", ", ");
         return t.replaceAll("\\s+", " ").trim();
     }
 }

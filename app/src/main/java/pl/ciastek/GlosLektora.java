@@ -103,6 +103,8 @@ final class GlosLektora {
 
     // ----- mówienie -----
 
+    static volatile boolean uczucia = true;
+
     private final OfflineTts silnik;
     private final AudioTrack glosnik;
     private final Runnable poKwestii;
@@ -127,67 +129,71 @@ final class GlosLektora {
         robi.execute(() -> silnik.generate("Tak.", 0, 1f));          // pierwsze zdanie zawsze trwa najdłużej
     }
 
-    /** Ustawia kwestię w kolejce. Po każdej, także nieudanej, woła poKwestii. */
+    /** Ustawia kwestię w kolejce. Po każdej, także nieudanej, woła poKwestii. Zdania gra od razu, gdy są gotowe. */
     void mow(String t, float tempo) {
-        try {
-            robi.execute(() -> {
-                short[] d = new short[0];
-                try {
-                    if (dziala) {
-                        long start = android.os.SystemClock.elapsedRealtime();
-                        GeneratedAudio w = silnik.generate(t.matches(".*[.?!…]") ? t : t + ".", 0, tempo);
-                        d = dzwiek(w.getSamples(), w.getSampleRate());
-                        ile++;
-                        razem += android.os.SystemClock.elapsedRealtime() - start;
-                    }
-                } catch (RuntimeException x) {
-                    Dziennik.pisz("Lektor, głos: " + x);
-                }
-                short[] gotowe = d;
-                try {
-                    gra.execute(() -> zagraj(gotowe));
-                } catch (RejectedExecutionException x) {
-                    poKwestii.run();
-                }
-            });
-        } catch (RejectedExecutionException x) {
+        List<Uczucia.Kawalek> l = uczucia ? Uczucia.podziel(t) : java.util.Collections.singletonList(new Uczucia.Kawalek(t.replace("…", "."), "", 0));
+        if (l.isEmpty()) {
             poKwestii.run();
+            return;
+        }
+        for (int i = 0; i < l.size(); i++) {
+            Uczucia.Kawalek k = l.get(i);
+            boolean ostatni = i == l.size() - 1;
+            try {
+                robi.execute(() -> przygotuj(k, tempo, ostatni));
+            } catch (RejectedExecutionException x) {
+                poKwestii.run();
+                return;
+            }
         }
     }
 
-    /** Ucina ciszę z początku i końca i wyrównuje głośność. */
-    static short[] dzwiek(float[] x, int hz) {
-        float szczyt = .01f;
-        for (float v : x) szczyt = Math.max(szczyt, Math.abs(v));
-        int od = 0, po = x.length;
-        while (od < po && Math.abs(x[od]) < szczyt * .02f) od++;
-        while (po > od && Math.abs(x[po - 1]) < szczyt * .02f) po--;
-        od = Math.max(0, od - hz / 50);
-        po = Math.min(x.length, po + hz / 12);
-        float razy = Math.min(4, .92f / szczyt);
-        short[] w = new short[po - od];
-        for (int i = 0; i < w.length; i++) w[i] = (short) (x[od + i] * razy * 32767);
-        return w;
+    private void przygotuj(Uczucia.Kawalek k, float tempo, boolean ostatni) {
+        short[] d = new short[0];
+        try {
+            if (dziala) {
+                long start = android.os.SystemClock.elapsedRealtime();
+                GeneratedAudio w = silnik.generate(k.tekst.matches(".*[.?!…]") ? k.tekst : k.tekst + ".", 0, Uczucia.tempo(k, tempo));
+                d = Uczucia.zagraj(w.getSamples(), w.getSampleRate(), k, ostatni);
+                ile++;
+                razem += android.os.SystemClock.elapsedRealtime() - start;
+            }
+        } catch (RuntimeException x) {
+            Dziennik.pisz("Lektor, głos: " + x);
+        }
+        short[] gotowe = d;
+        try {
+            gra.execute(() -> zagraj(gotowe, ostatni));
+        } catch (RejectedExecutionException x) {
+            if (ostatni) poKwestii.run();
+        }
     }
 
-    private void zagraj(short[] d) {
+    private int zapisane;
+
+    private void zagraj(short[] d, boolean ostatni) {
         try {
             if (dziala && d.length > 0) {
-                glosnik.play();
-                int start = glosnik.getPlaybackHeadPosition();
+                if (glosnik.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) {
+                    zapisane = 0;
+                    glosnik.play();
+                }
                 for (int i = 0; i < d.length && dziala; ) {
                     int n = glosnik.write(d, i, Math.min(2048, d.length - i));
                     if (n <= 0) break;
                     i += n;
+                    zapisane += n;
                 }
+            }
+            if (ostatni && dziala && glosnik.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
                 glosnik.stop();                                      // dogrywa to, co już dostał
                 long koniec = android.os.SystemClock.elapsedRealtime() + 600;
-                while (dziala && glosnik.getPlaybackHeadPosition() - start < d.length && glosnik.getPlaybackHeadPosition() != 0 && android.os.SystemClock.elapsedRealtime() < koniec) android.os.SystemClock.sleep(15);
+                while (dziala && glosnik.getPlaybackHeadPosition() < zapisane && glosnik.getPlaybackHeadPosition() != 0 && android.os.SystemClock.elapsedRealtime() < koniec) android.os.SystemClock.sleep(15);
             }
         } catch (IllegalStateException x) {
             Dziennik.pisz("Lektor, odtwarzanie: " + x);
         }
-        poKwestii.run();
+        if (ostatni) poKwestii.run();
     }
 
     void zamknij() {
