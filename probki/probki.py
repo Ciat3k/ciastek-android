@@ -16,7 +16,7 @@ baza = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 TEKST = "Co ty tu robisz? Nie wiem, co się stało, ale musimy stąd uciekać. Cholera, za późno!"
 os.makedirs("wynik", exist_ok=True)
 razem, LICZBY = [], "jeden dwa trzy cztery pięć sześć siedem osiem".split()
-for nr, g in enumerate(("darkman-medium", "mc_speech-medium", "jarvis_wg_glos-medium", "meski_wg_glos-medium", "bass-high", "gosia-medium", "justyna_wg_glos-medium", "zenski_wg_glos-medium")):
+for nr, g in enumerate(("darkman-medium", "mc_speech-medium", "jarvis_wg_glos-medium", "meski_wg_glos-medium", "gosia-medium", "justyna_wg_glos-medium", "zenski_wg_glos-medium")):
     for dop in ("",):
         n = f"vits-piper-pl_PL-{g}{dop}"
         try:

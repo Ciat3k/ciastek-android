@@ -206,9 +206,9 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         PendingIntent uspij = PendingIntent.getService(this, 2, new Intent(this, CiastekService.class).setAction(USPIJ), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent pokaz = PendingIntent.getService(this, 3, new Intent(this, CiastekService.class).setAction(POKAZ), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, "ciastek").setSmallIcon(R.drawable.ic_powiadomienie)
-                .setContentTitle(ukryty ? "Ciastek jest ukryty" : "Ciastek działa")
-                .setContentText(ukryty ? "Mikrofon czeka na „Ciastek, włącz się”" : "Powiedz „Ciastek” albo go dotknij").setContentIntent(otworz)
-                .addAction(new Notification.Action.Builder(null, ukryty ? "Pokaż" : "Uśpij", ukryty ? pokaz : uspij).build())
+                .setContentTitle(lektor != null ? "Lektor czyta napisy" : ukryty ? "Ciastek jest ukryty" : "Ciastek działa")
+                .setContentText(lektor != null ? "Powiedz „Ciastek, wyłącz lektora” albo naciśnij przycisk" : ukryty ? "Mikrofon czeka na „Ciastek, włącz się”" : "Powiedz „Ciastek” albo go dotknij").setContentIntent(otworz)
+                .addAction(new Notification.Action.Builder(null, lektor != null ? "Wyłącz lektora" : ukryty ? "Pokaż" : "Uśpij", ukryty ? pokaz : uspij).build())
                 .addAction(new Notification.Action.Builder(null, "Wyłącz", stop).build()).setOngoing(true).build();
     }
 
@@ -622,12 +622,13 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
             if (lektor != null || !dziala) return;
             lektor = new Lektor(this, u, powod -> {
                 lektor = null;
+                pokaz();
                 if (!powod.isEmpty()) zadanie(() -> mow(powod));
             });
             lektor.zacznij();
-            spij();
+            ukryj();                                                 // śpiący budziłby się od głosów z filmu
         }, 6500);
-        return "Włączam lektora. Włącz film na cały ekran, z napisami. Żeby skończyć, powiedz: Ciastek, wyłącz lektora";
+        return "Włączam lektora. Włącz film na cały ekran, z napisami. Ja w tym czasie zniknę. Żeby skończyć, powiedz: Ciastek, wyłącz lektora, albo użyj powiadomienia";
     }
 
     String wylaczLektora() {
@@ -635,11 +636,12 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         if (l == null) return "Lektor jest wyłączony";
         lektor = null;
         l.zakoncz("");
+        h.post(this::pokaz);
         return "Lektor wyłączony";
     }
 
-    String zmienLektora() {
-        h.post(() -> Lektor.nastepny(this, u, lektor, t -> zadanie(() -> mow(t))));
+    String zmienLektora(int numer) {
+        h.post(() -> Lektor.zmien(this, u, lektor, numer, t -> zadanie(() -> mow(t))));
         return "";
     }
 
@@ -719,8 +721,19 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         });
     }
 
+    /** Przy filmie reaguje tylko na całe polecenie o lektorze. */
+    private static final java.util.regex.Pattern O_LEKTORZE = java.util.regex.Pattern.compile("(?:^|.* )((?:wy|w)łącz\\S*|zakończ|skończ|zatrzymaj|koniec|stop|przestań|zmie[ńn]\\S*|następny|inny)(?: \\S+)? (?:[lrw]ektor\\S*|czytać)(?: .{0,20})?");
+
     @Override public void zdanie(String t, byte[] wav, boolean szeptem) {
         if (mysli) return;
+        if (lektor != null) {
+            java.util.regex.Matcher m = O_LEKTORZE.matcher(t);
+            if (!m.matches() || t.split(" ").length > 7) return;
+            Dziennik.pisz("Ty: " + t);
+            if (m.group(1).matches("zmie.*|następny|inny")) zmienLektora(0);
+            else zadanie(() -> mow(wylaczLektora()));
+            return;
+        }
         if (uczyKogo != null) {
             if (teraz() < uczyDo) {
                 probkaGlosu(t, wav);
@@ -1457,6 +1470,9 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
 
     private void pokaz() {
         if (!dziala || !ukryty) return;
+        Lektor l = lektor;
+        lektor = null;
+        if (l != null) l.zakoncz("");                                // przycisk Pokaż w powiadomieniu
         ukryty = spi = false;
         ostatnio = teraz();
         widok.setVisibility(View.VISIBLE);

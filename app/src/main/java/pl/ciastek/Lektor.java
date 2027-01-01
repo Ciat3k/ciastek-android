@@ -46,6 +46,7 @@ final class Lektor {
     private final Gemini gemini = new Gemini("https://generativelanguage.googleapis.com", Dziennik::pisz);
     private final List<String> poprzednie = new ArrayList<>();
     private TextToSpeech tts;
+    private volatile GlosLektora ladny;                              // głos z telefonu mówi tylko wtedy, gdy tego nie ma
     private volatile boolean dziala = true, gotowy;
     private volatile int czeka;
     private boolean fokus;
@@ -58,8 +59,10 @@ final class Lektor {
         audio = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         AudioAttributes a = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
         prosba = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(a).setOnAudioFocusChangeListener(z -> { }).build();
+        new Thread(() -> wczytajLadny(a), "glos lektora").start();
         tts = new TextToSpeech(c, stan -> {
             if (stan != TextToSpeech.SUCCESS || tts.setLanguage(Tekst.PL) < TextToSpeech.LANG_AVAILABLE) {
+                if (!GlosLektora.wybrany(u).isEmpty()) return;      // wystarczy pobrany głos
                 zakoncz("Nie mam polskiego głosu. Zainstaluj go w ustawieniach telefonu, w syntezie mowy");
                 return;
             }
@@ -100,8 +103,81 @@ final class Lektor {
         t.setPitch(.88f);
     }
 
-    /** Następny głos i próbka. Działa też w trakcie filmu. */
-    static void nastepny(Context c, Ustawienia u, Lektor trwa, java.util.function.Consumer<String> powiedz) {
+    private void wczytajLadny(AudioAttributes a) {
+        String nazwa = GlosLektora.wybrany(u);
+        if (nazwa.isEmpty()) return;
+        try {
+            if (!GlosLektora.jest(c, nazwa)) {
+                if (!GlosLektora.wifi(c)) {
+                    Dziennik.pisz("Lektor: ładniejszy głos pobiorę przez Wi-Fi");
+                    return;
+                }
+                GlosLektora.pobierz(c, nazwa, null);
+            }
+            GlosLektora g = new GlosLektora(c, nazwa, a, this::koniecKwestii);
+            GlosLektora stary;
+            synchronized (this) {
+                if (!dziala) {
+                    g.zamknij();
+                    return;
+                }
+                stary = ladny;
+                ladny = g;
+                gotowy = true;
+            }
+            if (stary != null) stary.zamknij();
+            Dziennik.pisz("Lektor mówi głosem " + nazwa);
+        } catch (Exception | LinkageError x) {
+            Dziennik.pisz("Głos lektora " + nazwa + ": " + x);
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean zmienia = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** numer 1-8 albo 0, czyli następny. Ostatni to głos z telefonu. */
+    static void zmien(Context c, Ustawienia u, Lektor trwa, int numer, java.util.function.Consumer<String> powiedz) {
+        if (!zmienia.compareAndSet(false, true)) return;
+        List<String> l = GlosLektora.NAZWY;
+        int nr = numer > 0 ? Math.min(numer, l.size() + 1) - 1 : (l.indexOf(GlosLektora.wybrany(u)) + 1) % l.size();
+        if (nr == l.size()) {
+            zmienia.set(false);
+            GlosLektora.wybierz(u, "");
+            if (trwa != null) trwa.bezLadnego();
+            nastepny(c, u, trwa, powiedz);
+            return;
+        }
+        new Thread(() -> {
+            String nazwa = l.get(nr);
+            try {
+                if (!GlosLektora.jest(c, nazwa)) GlosLektora.pobierz(c, nazwa, powiedz);
+                GlosLektora.wybierz(u, nazwa);
+                AudioAttributes a = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+                if (trwa != null) trwa.wczytajLadny(a);
+                else {
+                    GlosLektora[] g = {null};
+                    java.util.concurrent.CountDownLatch koniec = new java.util.concurrent.CountDownLatch(1);
+                    g[0] = new GlosLektora(c, nazwa, a, koniec::countDown);
+                    g[0].mow("Głos lektora numer " + GlosLektora.LICZBY.get(nr) + ". Co ty tu robisz? Nie wiem, co się stało, ale musimy stąd uciekać.", 1.1f);
+                    koniec.await(25, TimeUnit.SECONDS);
+                    g[0].zamknij();
+                }
+            } catch (Exception | LinkageError x) {
+                Dziennik.pisz("Zmiana głosu lektora: " + x);
+                powiedz.accept("Nie udało mi się wczytać tego głosu. Sprawdź internet i spróbuj jeszcze raz");
+            } finally {
+                zmienia.set(false);
+            }
+        }, "zmiana lektora").start();
+    }
+
+    private void bezLadnego() {
+        GlosLektora g = ladny;
+        ladny = null;
+        if (g != null) g.zamknij();
+    }
+
+    /** Następny głos z telefonu i próbka. Działa też w trakcie filmu. */
+    private static void nastepny(Context c, Ustawienia u, Lektor trwa, java.util.function.Consumer<String> powiedz) {
         TextToSpeech[] t = {null};
         t[0] = new TextToSpeech(c, stan -> {
             List<Voice> l = stan == TextToSpeech.SUCCESS ? glosy(t[0]) : new ArrayList<>();
@@ -147,7 +223,15 @@ final class Lektor {
         }
         h.removeCallbacks(oddaj);
         if (!fokus) fokus = audio.requestAudioFocus(prosba) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;      // film sam się przycisza
-        tts.setSpeechRate(spoznienie > 2500 || czeka > 1 ? 1.6f : spoznienie > 1200 || czeka > 0 ? 1.4f : 1.18f);
+        float tempo = spoznienie > 2500 || czeka > 1 ? 1.6f : spoznienie > 1200 || czeka > 0 ? 1.4f : 1.18f;
+        GlosLektora g = ladny;
+        if (g != null) {
+            czeka++;
+            g.mow(t, tempo);
+            zapisz(t, spoznienie);
+            return;
+        }
+        tts.setSpeechRate(tempo);
         Bundle b = new Bundle();
         b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1f);
         czeka++;
@@ -155,6 +239,10 @@ final class Lektor {
             koniecKwestii();
             return;
         }
+        zapisz(t, spoznienie);
+    }
+
+    private void zapisz(String t, int spoznienie) {
         przeczytane++;
         suma += spoznienie;
         najwieksze = Math.max(najwieksze, spoznienie);
@@ -173,6 +261,7 @@ final class Lektor {
     private void petla() {
         TextRecognizer czytnik = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
         Napisy napisy = new Napisy();
+        Napisy.Styl styl = new Napisy.Styl();
         String film = "", powod = "";
         long ostatnie = SystemClock.elapsedRealtime();
         int blokady = 0, bledy = 0, pionowo = 0;
@@ -212,10 +301,10 @@ final class Lektor {
                     List<Napisy.Linia> linie = new ArrayList<>();
                     for (Text.TextBlock blok : t.getTextBlocks()) for (Text.Line l : blok.getLines()) {
                         Rect r = l.getBoundingBox();
-                        if (r != null) linie.add(new Napisy.Linia(l.getText(), r.left, r.top, r.height(), r.width()));
+                        if (r != null && Math.abs(l.getAngle()) < 4) linie.add(new Napisy.Linia(l.getText(), r.left, r.top, r.height(), r.width()));
                     }
                     boolean[] pewne = {true};
-                    List<String> wybrane = Napisy.wybierz(linie, b.getWidth(), (int) (b.getHeight() / .42), pewne);
+                    List<String> wybrane = Napisy.wybierz(linie, b.getWidth(), (int) (b.getHeight() / .42), pewne, styl);
                     for (String kwestia : napisy.widac(wybrane, start / 1000.0, pewne[0])) {
                         ostatnie = start;
                         przeczytaj(napisy, kwestia, start);
@@ -278,6 +367,7 @@ final class Lektor {
         gemini.przerwij();
         Dziennik.pisz("Lektor: przeczytane " + przeczytane + ", pominięte " + pominiete + ", zapytań do Gemini " + zapytania
                 + (przeczytane > 0 ? ", opóźnienie średnio " + suma / przeczytane + " ms, największe " + najwieksze + " ms" : ""));
+        bezLadnego();
         h.post(() -> {
             tts.stop();
             tts.shutdown();

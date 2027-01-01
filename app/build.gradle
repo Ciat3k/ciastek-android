@@ -40,11 +40,18 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    packaging {
+        jniLibs { excludes += ["lib/armeabi-v7a/libsherpa-onnx*"] }  // głos lektora tylko na nowszych telefonach
+        resources { excludes += ["META-INF/*.version", "META-INF/LICENSE*", "META-INF/NOTICE*"] }
+    }
     lint { checkReleaseBuilds false }
 }
 
 dependencies {
     implementation "com.alphacephei:vosk-android:0.3.75@aar"
     implementation "net.java.dev.jna:jna:5.18.1@aar"
+    implementation files("libs/sherpa-onnx.aar")                     // polskie głosy lektora bez internetu, pobiera go build.yml
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.0.21"
+    implementation "org.apache.commons:commons-compress:1.27.1"
     implementation "com.google.mlkit:text-recognition:16.0.1"     // czytanie napisów z ekranu, w telefonie i bez internetu
 }

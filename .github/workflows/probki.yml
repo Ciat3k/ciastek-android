@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths: [".github/workflows/probki.yml", "probki/**"]
 permissions:
-  contents: read
+  contents: write
 jobs:
   probki:
     runs-on: ubuntu-latest
@@ -21,3 +21,9 @@ jobs:
         with:
           name: probki
           path: wynik
+      - name: Plik do posluchania
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv "wynik/Glosy lektora.mp3" Glosy-lektora.mp3
+          gh release create probki-lektora Glosy-lektora.mp3 --prerelease --title "Próbki głosów lektora" --notes "Siedem darmowych polskich głosów Piper." || gh release upload probki-lektora Glosy-lektora.mp3 --clobber

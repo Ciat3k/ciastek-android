@@ -162,7 +162,13 @@ final class Dodatki {
         if (k.matches("(?:(?:włącz|uruchom|zrób|daj|zacznij|odpal) )?(?:mi )?(?:tryb )?[lr]ektor(?:a|em)?(?: do (?:filmu|serialu))?|(?:bądź|zostań|rób)(?: mi| moim| dla mnie)? (?:za )?(?:moim )?[lr]ektor(?:em|a)|czytaj (?:mi )?(?:na głos )?(?:te )?napisy(?: na głos| z filmu)?"))
             return s.wlaczLektora();
         if (k.matches("(?:wyłącz\\S*|zakończ|skończ|zatrzymaj|koniec|stop)(?: tego| tryb)? [lr]ektor\\S*|(?:przestań|skończ|nie) (?:już )?(?:czytać|czytaj) (?:tych |te )?napis\\S*")) return s.wylaczLektora();
-        if (k.matches("(?:zmie[ńn]i?|inny|następny|przełącz) (?:głos )?[lr]ektor\\S*")) return s.zmienLektora();
+        java.util.regex.Matcher lek = java.util.regex.Pattern.compile("(?:(?:zmie[ńn]i?|inny|następny|przełącz|ustaw|włącz) )?(?:głos )?[lr]ektor\\S*(?: na)?(?: głos)?(?: numer)?(?: (\\d|jeden|pierwszy|dwa|drugi|trzy|trzeci|cztery|czwarty|pięć|piąty|sześć|szósty|siedem|siódmy|osiem|ósmy))?").matcher(k);
+        if (lek.matches() && (lek.group(1) != null || k.matches("(?:zmie|inny|następny|przełącz).*"))) {
+            int n = 0;
+            if (lek.group(1) != null) n = Character.isDigit(lek.group(1).charAt(0)) ? Integer.parseInt(lek.group(1))
+                    : java.util.Arrays.asList("jeden", "pierwszy", "dwa", "drugi", "trzy", "trzeci", "cztery", "czwarty", "pięć", "piąty", "sześć", "szósty", "siedem", "siódmy", "osiem", "ósmy").indexOf(lek.group(1)) / 2 + 1;
+            return s.zmienLektora(n);
+        }
         if (Nauka.chce(k)) return u.p.getString("pc_kod", "").isEmpty() ? "Notatki robię na komputerze, bo tam piszę kod. " + brakPc() : akcje.nauka();
         if (Nauka.pytaOPoradniki(k)) return pc(k);
         String poprawka = poprawkaFilmu(k, oryg);

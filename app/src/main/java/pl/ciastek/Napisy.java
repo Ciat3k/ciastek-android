@@ -63,8 +63,58 @@ final class Napisy {
         return String.join(" ", l);
     }
 
+    /** Uczy się, gdzie i jak duże są napisy w tym filmie, żeby nie czytać znaków i szyldów z kadru. */
+    static final class Styl {
+        private final List<double[]> wzory = new ArrayList<>();      // wysokość liter, dół i środek napisu
+        private final List<String> obce = new ArrayList<>();
+        private String ostatni = "";
+
+        private double mediana(int co) {
+            double[] d = wzory.stream().mapToDouble(w -> w[co]).sorted().toArray();
+            return d[d.length / 2];
+        }
+
+        boolean pasuje(List<Linia> grupa, int szer) {
+            double wys = 0, dol = 0, lewo = szer, prawo = 0;
+            StringBuilder t = new StringBuilder();
+            for (Linia a : grupa) {
+                wys += (double) a.wys / grupa.size();
+                dol = Math.max(dol, a.y + a.wys);
+                lewo = Math.min(lewo, a.x);
+                prawo = Math.max(prawo, a.x + a.szer);
+                t.append(a.tekst).append(' ');
+            }
+            double srodek = (lewo + prawo) / 2 / szer;
+            String tekst = String.join(" ", slowa(t.toString()));
+            String surowy = t.toString().trim();
+            boolean szyld = surowy.equals(surowy.toUpperCase(Tekst.PL)) && surowy.split(" ").length < 3 && !surowy.matches(".*[.?!…,:-]");    // STOP, WYJŚCIE
+            if (wzory.size() < 4) {
+                if (Math.abs(srodek - .5) > .1 || szyld) return false;
+            } else {
+                double w = mediana(0), razy = Math.max(wys / w, w / wys), obok = Math.abs(srodek - mediana(2));
+                int minusy = (szyld ? 1 : 0) + (razy > 1.35 ? 1 : 0) + (obok > .03 ? 1 : 0) + (Math.abs(dol - mediana(1)) > w * .8 ? 1 : 0);
+                if (minusy > 1 || razy > 1.9 || obok > .1) {
+                    if (!obce.contains(tekst)) obce.add(tekst);
+                    if (obce.size() < 4) return false;
+                    wzory.clear();                                   // cztery różne z rzędu, więc to napisy się zmieniły
+                }
+            }
+            if (!tekst.equals(ostatni)) {
+                obce.clear();
+                wzory.add(new double[]{wys, dol, srodek});
+                if (wzory.size() > 15) wzory.remove(0);
+                ostatni = tekst;
+            }
+            return true;
+        }
+    }
+
+    private static final Pattern PODPIS = Pattern.compile("^[^\\p{L}]*(?:polskie napisy|napisy(?:24| ?:| by | dla )|(?:tekst polski|opracowanie|przekład|korekta) ?:|tłumaczenie(?: i| ?:| napis)|synchro|subtitles by|www|http|opensubtitles)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     /** Napisy to najniższa grupa linijek na środku wycinka. */
-    static List<String> wybierz(List<Linia> linie, int szer, int wys, boolean[] pewne) {
+    static List<String> wybierz(List<Linia> linie, int szer, int wys, boolean[] pewne) { return wybierz(linie, szer, wys, pewne, null); }
+
+    static List<String> wybierz(List<Linia> linie, int szer, int wys, boolean[] pewne, Styl styl) {
         List<Linia> dobre = new ArrayList<>();
         for (Linia a : linie) {
             long litery = a.tekst.chars().filter(Character::isLetter).count();
@@ -75,12 +125,15 @@ final class Napisy {
             if (t.chars().anyMatch(Character::isLetter)) dobre.add(new Linia(t, a.x, a.y, a.wys, a.szer));
         }
         dobre.sort((a, b) -> a.y - b.y);
-        List<Linia> grupa = new ArrayList<>();
+        List<List<Linia>> grupy = new ArrayList<>();
         for (Linia a : dobre) {
-            Linia p = grupa.isEmpty() ? null : grupa.get(grupa.size() - 1);
-            if (p != null && !(a.y - p.y < p.wys * 2.1 && Math.abs(a.wys - p.wys) < p.wys * .6)) grupa.clear();
-            grupa.add(a);
+            List<Linia> g = grupy.isEmpty() ? null : grupy.get(grupy.size() - 1);
+            Linia p = g == null ? null : g.get(g.size() - 1);
+            if (p == null || !(a.y - p.y < p.wys * 2.1 && Math.abs(a.wys - p.wys) < p.wys * .6)) grupy.add(g = new ArrayList<>());
+            g.add(a);
         }
+        List<Linia> grupa = new ArrayList<>();
+        for (int i = grupy.size() - 1; i >= 0 && grupa.isEmpty(); i--) if (styl == null || styl.pasuje(grupy.get(i), szer)) grupa = grupy.get(i);
         List<String> w = new ArrayList<>();
         for (Linia a : grupa.subList(Math.max(0, grupa.size() - 3), grupa.size())) w.add(a.tekst);
         return w;
@@ -168,7 +221,7 @@ final class Napisy {
             n.add(x);
             if (!x.isEmpty()) normy.add(x);
         }
-        if (normy.isEmpty() || juzBylo(normy, t)) return;
+        if (normy.isEmpty() || PODPIS.matcher(tekst).find() || juzBylo(normy, t)) return;
         int ile = 0;
         for (int k = Math.min(n.size(), koncowka.size()); k > 0 && ile == 0; k--) {
             List<String> a = koncowka.subList(koncowka.size() - k, koncowka.size()), b = n.subList(0, k);
