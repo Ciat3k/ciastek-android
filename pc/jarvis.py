@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 38 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 39 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -623,7 +623,7 @@ W_PANELU = {
     **{n: (lambda v: isinstance(v, bool)) for n in ("KARTA", "KARTA_MOWA", "KARTA_OBRAZKI", "KARTA_ROZMOWA", "KARTA_GRY", "KOPIE_PROJEKTOW", "ZAGADUJE_GLOSEM", "WIDZET_ZEGAR",
                                                       "WIDZET_MUZYKA", "WIDZET_LISTA", "WIDZET_KOMPUTER", "MOTYW_IKONY", "MOTYW_KURSOR", "MOTYW_OKNA", "MOTYW_RUCH", "OSTRZEGA_DYSK", "PRZYPOMINA_SPRZATANIE", "KOPIA_CIASTKA", "PODPOWIADA", "LACZENIE",
                                                       "POWIADOMIENIA_NA_TELEFON", "AKTUALIZACJE")},
-    "LEKTOR_GLOS": lambda v: v in ("brian", "florian", "remy", "giuseppe", "andrew", "ava", "marek"),
+    "LEKTOR_GLOS": lambda v: v in ("brian", "marek", "ava"),
     "MOTYW": lambda v: v in ("", "auto", "zwykly", "swieta", "sylwester", "halloween", "urodziny"),
     "WIDZET_ROZMIAR": lambda v: isinstance(v, (int, float)) and 70 <= v <= 150,
     "ZAGADUJE": lambda v: v in ("wcale", "rzadko", "czesciej"), "LIMIT_GRANIA": lambda v: isinstance(v, (int, float)) and 0 <= v <= 600,

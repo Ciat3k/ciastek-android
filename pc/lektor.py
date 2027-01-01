@@ -15,10 +15,8 @@ from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parent
 PRZED = FOLDER / "lektor_glosnosc.json"     # glosnosc programow sprzed lektora, na wypadek gdyby komputer padl
-GLOSY = {"brian": ("en-US-BrianMultilingualNeural", "+0%", "-4Hz"), "florian": ("de-DE-FlorianMultilingualNeural", "+0%", "-4Hz"), "remy": ("fr-FR-RemyMultilingualNeural", "+0%", "-4Hz"),
-         "giuseppe": ("it-IT-GiuseppeMultilingualNeural", "+0%", "-4Hz"), "andrew": ("en-US-AndrewMultilingualNeural", "+0%", "+0Hz"), "ava": ("en-US-AvaMultilingualNeural", "+0%", "+0Hz"),
-         "marek": ("pl-PL-MarekNeural", "-6%", "-14Hz")}
-NAZWY = {"brian": "Brian", "florian": "Florian", "remy": "Remy", "giuseppe": "Giuseppe", "andrew": "Andrew", "ava": "Ava (kobieta)", "marek": "Marek, niższy i wolniejszy"}
+GLOSY = {"brian": ("en-US-BrianMultilingualNeural", "+0%", "-4Hz"), "marek": ("pl-PL-MarekNeural", "-6%", "-14Hz"), "ava": ("en-US-AvaMultilingualNeural", "+0%", "+0Hz")}
+NAZWY = {"brian": "Brian", "marek": "Marek, niższy i wolniejszy", "ava": "Ava"}
 PROBKA = "Był chłodny, jesienny wieczór. Detektyw zamknął drzwi i spojrzał na miasto."
 POLSKIE = re.compile(r"[ąćęłńóśźż]", re.I)
 PROSBA = """Jesteś tłumaczem lektora filmowego. Dostajesz nowe kwestie z napisów i kilka poprzednich dla kontekstu. Przetłumacz nowe na naturalny, zwięzły polski do czytania na głos.
