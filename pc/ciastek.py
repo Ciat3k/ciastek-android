@@ -852,6 +852,8 @@ POLA_PANELU = [
     ("AKTUALIZACJE", "Raz dziennie sprawdza, czy jest nowa wersja, i pyta o zgodę", "tak_nie", None, True),
     ("OSTRZEGA_DYSK", "Ostrzega, gdy kończy się miejsce na dysku", "tak_nie", None, True),
     ("PRZYPOMINA_SPRZATANIE", "Raz w miesiącu mówi, ile uzbierało się śmieci", "tak_nie", None, True),
+    ("KOPIA_CIASTKA", "Raz w tygodniu robi kopię swoich ustawień, notatek i umiejętności", "tak_nie", None, True),
+    ("PODPOWIADA", "Co dwa dni podpowiada coś, czego jeszcze nie używasz", "tak_nie", None, True),
     ("KOPIE_PROJEKTOW", "Kopie projektów z Blendera i Roblox Studio", "tak_nie", None, True),
     ("WYSYLAJ_NAGRANIE", "Gemini słucha nagrania (lepiej rozumie)", "tak_nie", None, True),
     ("PAMIEC_ROZMOW", "Zapisuje krótkie streszczenia rozmów", "tak_nie", None, True),
@@ -1028,6 +1030,17 @@ def pierwszy_raz():
         if autostart.get():
             subprocess.Popen([sys.executable, str(folder / "jarvis.py"), "--instaluj"], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         okno.destroy()
+    def z_kopii():
+        """Nowy komputer albo format: najpierw dane z kopii, a klucz i tak trzeba wpisac."""
+        from tkinter import filedialog, messagebox
+        plik = filedialog.askopenfilename(parent=okno, title="Wybierz kopię Ciastka", filetypes=[("Kopia Ciastka", "Ciastek-kopia-*.zip")])
+        if plik:
+            try:
+                import kopia
+                messagebox.showinfo("Ciastek", f"Wczytane, plików: {kopia.wczytaj(plik)}. Teraz wpisz jeszcze klucz.", parent=okno)
+            except Exception as blad:
+                messagebox.showerror("Ciastek", f"Nie udało się wczytać kopii: {blad}", parent=okno)
+    ttk.Button(r, text="Mam kopię", command=z_kopii).grid(row=5, column=0, sticky="w", pady=(14, 0))
     ttk.Button(r, text="Na razie bez klucza", command=lambda: gotowe(False)).grid(row=5, column=1, sticky="e", pady=(14, 0), padx=8)
     ttk.Button(r, text="Gotowe", command=lambda: gotowe(True)).grid(row=5, column=2, pady=(14, 0))
     okno.mainloop()

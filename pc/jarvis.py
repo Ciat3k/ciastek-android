@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 36 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 37 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -7,7 +7,7 @@ Start:              py jarvis.py
 Test bez mikrofonu: py jarvis.py --tekst
 Ikonka i autostart: py jarvis.py --instaluj      (cofniecie: py jarvis.py --odinstaluj)
 
-Obok maja lezec ciastek.py, dodatki.py, zycie.py, widzety.py, laczenie.py, nauka.py, sprzatanie.py, pluginy.py i aktualizuj.py.
+Obok maja lezec ciastek.py, dodatki.py, zycie.py, widzety.py, laczenie.py, nauka.py, sprzatanie.py, pluginy.py, kopia.py, pomoc.py, kurs.py, tlumacz.py i aktualizuj.py.
 
 AI jest opcjonalne, zwykle komendy dzialaja bez niego. Dwie mozliwosci:
 - Gemini (przez internet): zapisz klucz w pliku klucz.txt obok tego programu.
@@ -84,6 +84,8 @@ MOTYW_IKONY = MOTYW_KURSOR = MOTYW_OKNA = MOTYW_RUCH = True        # czy motyw z
 MOTYW = ""                  # wyglad Windowsa: "" (nie ruszaj), "auto" (zmienia sie na swieta), "zwykly", "swieta", "sylwester", "halloween", "urodziny"
 AKTUALIZACJE = True         # raz dziennie sprawdza nowa wersje na GitHubie, pobiera dopiero po Twoim "tak"
 LIMIT_GRANIA = 0            # po ilu minutach grania przypomnic o przerwie, 0 = nigdy
+KOPIA_CIASTKA = True                       # raz w tygodniu kopia ustawien, notatek i umiejetnosci
+PODPOWIADA = True                          # co dwa dni podpowiada jedna nowa rzecz
 PRZYPOMINA_SPRZATANIE = True                # raz w miesiacu mowi, ile uzbieralo sie smieci
 OSTRZEGA_DYSK = True        # mowi, gdy konczy sie miejsce na dysku
 LACZENIE = False            # polaczenie z Ciastkiem w telefonie
@@ -507,7 +509,7 @@ def sprawdz_minutniki():
         if not isinstance(wiadomosc, tuple):
             most.zdarzenie("powiadomienie", wiadomosc)
         return False
-    if not wiadomosci.empty():
+    if not wiadomosci.empty() and not _tryb_cichy:      # w cichym trybie wiadomosci czekaja do konca
         od_nowa()
         wiadomosc = wiadomosci.get_nowait()
         if isinstance(wiadomosc, tuple):        # pytanie: (tekst, funkcja do odpowiedzi)
@@ -618,7 +620,7 @@ W_PANELU = {
     "WYSYLAJ_NAGRANIE": lambda v: isinstance(v, bool), "SLUCHAWKI": lambda v: isinstance(v, bool),
     "PAMIEC_ROZMOW": lambda v: isinstance(v, bool), "ROZWOJ": lambda v: isinstance(v, bool),
     **{n: (lambda v: isinstance(v, bool)) for n in ("KARTA", "KARTA_MOWA", "KARTA_OBRAZKI", "KARTA_ROZMOWA", "KARTA_GRY", "KOPIE_PROJEKTOW", "ZAGADUJE_GLOSEM", "WIDZET_ZEGAR",
-                                                      "WIDZET_MUZYKA", "WIDZET_LISTA", "WIDZET_KOMPUTER", "MOTYW_IKONY", "MOTYW_KURSOR", "MOTYW_OKNA", "MOTYW_RUCH", "OSTRZEGA_DYSK", "PRZYPOMINA_SPRZATANIE", "LACZENIE",
+                                                      "WIDZET_MUZYKA", "WIDZET_LISTA", "WIDZET_KOMPUTER", "MOTYW_IKONY", "MOTYW_KURSOR", "MOTYW_OKNA", "MOTYW_RUCH", "OSTRZEGA_DYSK", "PRZYPOMINA_SPRZATANIE", "KOPIA_CIASTKA", "PODPOWIADA", "LACZENIE",
                                                       "POWIADOMIENIA_NA_TELEFON", "AKTUALIZACJE")},
     "MOTYW": lambda v: v in ("", "auto", "zwykly", "swieta", "sylwester", "halloween", "urodziny"),
     "WIDZET_ROZMIAR": lambda v: isinstance(v, (int, float)) and 70 <= v <= 150,
@@ -950,6 +952,7 @@ def pilnuj_dodatkow():
             pilnuj_grania()
             pilnuj_widzetow()
             pilnuj_smieci()
+            pilnuj_kopii()
             if AKTUALIZACJE and time.time() > _aktualizacja_do and not karta.gra and not noc():
                 sprawdz_aktualizacje()
         except Exception as blad:
@@ -1138,6 +1141,22 @@ try:
     import pluginy
 except ImportError:
     pluginy = None
+try:
+    import kopia
+except ImportError:
+    kopia = None
+try:
+    import pomoc
+except ImportError:
+    pomoc = None
+try:
+    import kurs as kursy             # "kurs" to juz funkcja od walut
+except ImportError:
+    kursy = None
+try:
+    import tlumacz
+except ImportError:
+    tlumacz = None
 WIEDZA = FOLDER / "wiedza.json"             # notatki z poradnikow
 ZYCIE, CZAS_GIER, PARA = FOLDER / "zycie.json", FOLDER / "czas_gier.json", FOLDER / "para.json"
 _zycie, _zyje_do, _gra, most, _parowanie, _widzety = None, 0, None, None, None, None
@@ -1978,10 +1997,13 @@ def komendy_dodatkow(k, oryginal):
     if re.fullmatch(r"(?:(?:no|to|dobra|weź|teraz|proszę|możesz) )*(?:(?:po|na)?ucz(?:yć)? się (?:z |na )(?:tego|tej|ten|tym|poradnika|filmu)(?: (?:film\w*|poradnik\w*|tutorial\w*|wideo|video|stron\w*|kurs\w*|materiał\w*|lekcj\w*|artykuł\w*|youtub\w*))?|"
                               r"(?:obejrzyj|oglądaj|przeczytaj|zobacz) (?:to|ten|tę|tą)?(?: ?(?:film\w*|poradnik|tutorial|wideo|stronę|kurs|artykuł))? ?i (?:się )?(?:po|na)?ucz(?: się)?(?: z)?(?: tego)?|"
                               r"(?:zrób|rób) (?:sobie )?notatki z (?:tego|tej) ?(?:film\w*|poradnik\w*|tutorial\w*|stron\w*|kurs\w*)?)", k):
-        return ucz_sie_z_ekranu()
-    if re.fullmatch(r"(przestań|skończ|nie) (już )?(się )?(uczyć|ucz)( się)?( z tego( filmu| poradnika)?)?", k):
+        return ucz_sie_z_ekranu(k)
+    if re.fullmatch(r"(przestań|skończ|nie|możesz przestać) (już )?(się )?(uczyć|ucz)( się)?( z tego( filmu| poradnika| kursu)?)?|(koniec|zakończ|skończ) (nauki|naukę|oglądania|oglądać|kursu|kurs)", k):
         if not _uczy_sie:
             return "Teraz niczego się nie uczę"
+        if _kurs:
+            _kurs.koniec.set()
+            return "Dobra, kończę oglądać. Kończę notatki i zaraz powiem, czego się nauczyłem"
         _nauka_nr, _uczy_sie = _nauka_nr + 1, ""
         return "Dobra, przerywam naukę"
     if re.fullmatch(r"(z czego|czego) (się )?(teraz )?(się )?uczysz( się)?|(jak )?(ci )?idzie (ci )?nauka", k):
@@ -2707,14 +2729,14 @@ def _notatki(nr, numer, tekst, tytul):
             + (". Części filmu nie zdążyłem obejrzeć" if brakuje else "") + (". Obejrzałem pierwsze trzy godziny" if dlugosc > nauka.NAJDLUZSZY else ""))
 
 
-def _notatka(nr, numer, od, do, tekst, tytul):
+def _notatka(nr, numer, od, do, tekst, tytul, gotowe=None):
     """Jedno zapytanie o notatki. Film moze sie analizowac kilka minut, wiec ma wlasne czekanie."""
     kod, opis = 0, ""
     modele, dokladnie, prob = list(dict.fromkeys(MODELE_KLIKANIA + MODELE_GEMINI)), bool(numer), 0
     koniec = time.time() + 900
     while modele and prob < 14 and time.time() < koniec and nr == _nauka_nr:
         model, prob = modele[0], prob + 1
-        dane = nauka.zapytanie(numer, od, do, tekst, tytul, dokladnie)
+        dane = gotowe or nauka.zapytanie(numer, od, do, tekst, tytul, dokladnie)
         try:
             wynik = wyslij(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", dane, None, 300)
             n = nauka.czysta("".join(c.get("text", "") for c in wynik["candidates"][0]["content"]["parts"] if not c.get("thought")))
@@ -2760,7 +2782,7 @@ def _poczekaj(nr, ile):
         time.sleep(.5)
 
 
-def ucz_sie_z_ekranu():
+def ucz_sie_z_ekranu(k=""):
     """Film z YouTube z przegladarki, a gdy go nie ma, tekst otwartej strony."""
     if _uczy_sie:
         return ucz_sie_z()
@@ -2779,11 +2801,16 @@ def ucz_sie_z_ekranu():
     numer = nauka.numer_filmu(powershell("Get-Clipboard -Raw") or "")
     if numer:                               # np. film leci w aplikacji albo na calym ekranie
         return ucz_sie_z(numer)
+    pytanie = "To nie jest film z YouTube. Mam oglądać razem z Tobą? Będę patrzył na to okno i słuchał dźwięku komputera, aż powiesz: skończ się uczyć"
+    if kursy and re.search(r"film|wideo|video|kurs|lekcj|tutorial", k):
+        return zapytaj(pytanie, zacznij_kurs, None)
     try:
         tekst = "\n".join(tekst_z_okna())
     except Exception as blad:
         print("(nauka, tekst:", repr(blad)[:200] + ")")
         tekst = ""
+    if len(tekst) < 600 and kursy and OKNA_PRZEGLADAREK.search(next((t for h, t, _ in lista_okien() if h == wierzch), "")):
+        return zapytaj(pytanie, zacznij_kurs, None)
     if len(tekst) < 600:
         return "Nie widzę tu filmu z YouTube ani strony z tekstem. Otwórz poradnik w przeglądarce albo skopiuj link do filmu i powiedz: ucz się z tego"
     return ucz_sie_z(tekst=tekst, tytul=tytul)
@@ -4969,8 +4996,11 @@ UMIEJETNOSCI = [
     (r"widż|widg", "Powiedz: włącz widżety albo: włącz widżet z muzyką. Tylko Ciastek chowa wszystkie."),
     (r"\bgr(y|ać|ę)\b|zabaw", "Powiedz: kamień papier nożyce, zgadnij liczbę albo quiz."),
     (r"kart", "Powiedz: stan karty, nie używaj karty graficznej albo: karta na maksa. Resztę masz w ustawieniach."),
-    (r"kopi", "Kopie projektów z Blendera i Roblox Studio robię sam. Powiedz: zrób kopię projektów albo: pokaż kopie."),
+    (r"kopi", "Kopie projektów z Blendera i Roblox Studio robię sam. Powiedz: zrób kopię projektów albo: pokaż kopie. Kopię moich ustawień i notatek zrobi: zrób swoją kopię."),
     (r"obraz|rys|graf", "Powiedz na przykład: narysuj smoka jedzącego pizzę. Potem możesz dodać: zrób to samo, ale w nocy."),
+    (r"tryb", "Powiedz: tryb nagrywanie, tryb granie, tryb nauka albo tryb film. Za pierwszym razem zapytam o programy i głośność. Kończy: koniec trybu."),
+    (r"napis|angielsk|obc\w+ język|tłumacz", "Powiedz: tłumacz na żywo, a na górze ekranu będą polskie napisy. Jednorazowo: przetłumacz ekran albo przetłumacz schowek."),
+    (r"zepsu|błęd|log\b|napraw", "Zapytaj: co się zepsuło. Gdy trzeba pomocy, powiedz: przygotuj log."),
     (r"plugin|wtyczk|serwer", "Powiedz: zrób plugin, i co ma robić. Zapytam o silnik i wersję Minecrafta, napiszę kod i zbuduję plik jar na serwer."),
     (r"sprząt|porząd|śmieci|miejsc\w* na dysku", "Powiedz: posprzątaj komputer. Pokażę listę śmieci, powtórzonych i dużych plików, a Ty zaznaczysz, co usunąć."),
     (r"poradnik|ucz(yć|ysz)? się|tutorial", "Otwórz poradnik na YouTube albo stronę i powiedz: ucz się z tego. Zrobię notatki i użyję ich, gdy będę pisał kod."),
@@ -5046,6 +5076,9 @@ def przydatne(k, oryginal):
     """Druga czesc komend. k jest malymi literami, oryginal zachowuje wielkosc liter."""
     global stoper, TRYB, CHARAKTER
 
+    wynik = komendy_nowe(k, oryginal)
+    if wynik is not NIE_ZNAM:
+        return wynik
     wynik = komendy_zycia(k, oryginal)
     if wynik is not NIE_ZNAM:
         return wynik
@@ -5270,6 +5303,386 @@ def przydatne(k, oryginal):
     return NIE_ZNAM
 
 
+# ===== KOPIA, POMOC, TLUMACZ, TRYBY, KURSY =====
+
+TRYBY_PLIK = FOLDER / "tryby.json"          # programy i glosnosc trybow
+UZYTE = FOLDER / "uzyte.json"               # czego juz uzywales, zeby nie podpowiadac znanych rzeczy
+podpowiadacz = pomoc.Podpowiadacz(UZYTE) if pomoc else None
+_tryb, _tryb_cichy, _tryb_przed = "", False, {}
+_kurs = None                                # kurs, ktory teraz oglada
+_tlumacz_nr, _tlumacz_okno = 0, None
+
+
+def pilnuj_kopii():
+    """Raz w tygodniu sam robi kopie swoich danych."""
+    if not (KOPIA_CIASTKA and kopia) or sys.platform != "win32" or karta.gra:
+        return
+    ostatnia = max((k.stat().st_mtime for g in kopia.miejsca() if g.exists() for k in g.glob(kopia.WZOR)), default=0)
+    if time.time() - ostatnia > 7 * 86400:
+        print("(moja kopia zapasowa:", str(kopia.zrob()) + ")")
+
+
+def wczytaj_kopie():
+    kopie = w_tle(kopia.znajdz)
+    if not kopie:
+        return "Nie mam żadnej swojej kopii. Plik zaczyna się od Ciastek-kopia. Włóż go do folderu Pobrane albo na pendrive i powiedz jeszcze raz"
+
+    def rusz():
+        global _restart
+        kopia.wczytaj_i_wlacz(kopie[0])
+        _restart = True
+        return "Wczytuję. Zaraz wracam!"
+    return zapytaj(f"Najnowsza kopia jest z {kopia.data(kopie[0])}. Wczytać ją? Zastąpi obecne notatki, umiejętności i ustawienia. To, co jest teraz, najpierw zapiszę obok", rusz, None)
+
+
+def przygotuj_log():
+    """Oczyszczony log w jednym pliku, gotowy do wyslania. Sam niczego nie wysyla."""
+    import platform
+    gdzie = FOLDER / "do_wyslania"
+    gdzie.mkdir(exist_ok=True)
+    plik = gdzie / "ciastek-log.txt"
+    czesci = [f"Ciastek {WERSJA}, {platform.platform()}, Python {platform.python_version()}, AI: {', '.join(ai_wlaczone())}"]
+    for nazwa, p in (("TERAZ", DZIENNIK), ("POPRZEDNIO", FOLDER / "poprzedni.log")):
+        czesci.append(f"\n===== {nazwa} =====\n" + "\n".join(pomoc.linie_logu(p)[-4000:]))
+    tajne = [wczytaj_klucz() or ""] + [s.decode() for s in (kopia.tajne(FOLDER) if kopia else [])]
+    plik.write_text(pomoc.wyczysc("\n".join(czesci), tajne), encoding="utf-8-sig")
+    if sys.platform == "win32":
+        subprocess.Popen(f'explorer /select,"{plik}"')
+    return "Log jest gotowy i otworzyłem folder. Usunąłem z niego klucze i numery, ale są w nim Twoje słowa do mnie, więc zerknij, zanim go wyślesz"
+
+
+def samouczek(nr=0, wstep=""):
+    """Kolejna lekcja. Uzytkownik mowi komende naprawde, a Ciastek naprawde ja robi."""
+    global czeka_na
+    if nr >= len(pomoc.LEKCJE):
+        return wstep + "To już koniec samouczka! Resztę znajdziesz, pytając: co umiesz. Co jakiś czas sam podpowiem coś nowego"
+    zadanie_, wzor, pochwala = pomoc.LEKCJE[nr]
+
+    def odp(k):
+        global czeka_na
+        if re.fullmatch(r"(?:dalej|pomiń|następn\w+|nie chcę|nie)(?: to| lekcja)?", k):
+            return samouczek(nr + 1, "Dobra, dalej. ")
+        if re.fullmatch(r"(?:koniec|zakończ|przerwij|wyłącz|skończ|stop)(?: samoucz\w+)?", k):
+            return "Dobra, koniec samouczka. Wrócisz do niego, mówiąc: samouczek"
+        if re.fullmatch(wzor, k):
+            wynik = lokalna_komenda(k)
+            wynik = wynik if isinstance(wynik, str) and wynik else ""
+            return samouczek(nr + 1, (wynik.rstrip(".") + ". " if wynik else "") + pochwala + " ")
+        if len(k.split()) > 6:
+            return None                     # mowi o czyms innym
+        czeka_na = (odp, time.time() + 90)
+        return "Prawie! " + zadanie_ + ". Możesz też powiedzieć: dalej, albo: koniec"
+    czeka_na = (odp, time.time() + 90)
+    return wstep + zadanie_
+
+
+# --- tryby ---
+
+def glosnosc_teraz():
+    """Glosnosc Windowsa w procentach albo None."""
+    try:
+        import comtypes
+        from comtypes import GUID, COMMETHOD, HRESULT, IUnknown
+        from ctypes import POINTER, c_float, c_void_p, c_uint32
+        puste = lambda n: [COMMETHOD([], HRESULT, f"nic{i}") for i in range(n)]     # noqa: E731
+
+        class Glosnosc(IUnknown):
+            _iid_ = GUID("{5CDF2C82-841E-4546-9722-0CF74078229A}")
+            _methods_ = puste(6) + [COMMETHOD([], HRESULT, "GetScalar", (["out"], POINTER(c_float), "x"))]
+
+        class Urzadzenie(IUnknown):
+            _iid_ = GUID("{D666063F-1587-4E43-81F1-B948E807363F}")
+            _methods_ = [COMMETHOD([], HRESULT, "Activate", (["in"], POINTER(GUID), "iid"), (["in"], c_uint32, "k"), (["in"], c_void_p, "p"), (["out"], POINTER(POINTER(IUnknown)), "o"))]
+
+        class Lista(IUnknown):
+            _iid_ = GUID("{A95664D2-9614-4F35-A746-DE8DB63617E6}")
+            _methods_ = puste(1) + [COMMETHOD([], HRESULT, "GetDefault", (["in"], c_uint32, "f"), (["in"], c_uint32, "r"), (["out"], POINTER(POINTER(Urzadzenie)), "u"))]
+        lista = comtypes.CoCreateInstance(GUID("{BCDE0395-E52F-467C-8E3D-C4579291692E}"), Lista, comtypes.CLSCTX_ALL)
+        return round(lista.GetDefault(0, 1).Activate(ctypes.byref(Glosnosc._iid_), comtypes.CLSCTX_ALL, None).QueryInterface(Glosnosc).GetScalar() * 100)
+    except Exception as blad:
+        print("(głośność:", repr(blad)[:120] + ")")
+        return None
+
+
+def ustaw_tryb(nazwa, programy=None):
+    """Pyta o programy i glosnosc, zapisuje i od razu wlacza."""
+    global czeka_na
+    if programy is None:
+        def o_programy(k):
+            lista = pomoc.lista_programow(k)
+            zle = [p for p in lista if not znajdz_program(p, .7)]
+            return ustaw_tryb(nazwa, lista) if not zle or len(lista) > len(zle) else ustaw_tryb_znowu(f"Nie znalazłem: {', '.join(zle)}. ")
+
+        def ustaw_tryb_znowu(wstep):
+            global czeka_na
+            czeka_na = (o_programy, time.time() + 90)
+            return wstep + "Powiedz nazwy jeszcze raz albo: żadne"
+        o_programy.dokladnie = "Jakie programy włączać? (nazwy programów na komputerze)"
+        czeka_na = (o_programy, time.time() + 90)
+        return f"Ustawiamy tryb {nazwa}. Jakie programy mam w nim włączać? Na przykład OBS i Discord. Albo powiedz: żadne"
+
+    def o_glosnosc(k):
+        ile = next((liczba(s) for s in k.split() if liczba(s) is not None), None)
+        if ile is None and not re.search(r"nie|zostaw|bez|tak jak|obojętn", k):
+            return None
+        pomoc.zapisz_tryb(TRYBY_PLIK, nazwa, programy, None if ile is None else max(0, min(100, ile)))
+        return "Zapisane. " + wlacz_tryb(nazwa)
+    czeka_na = (o_glosnosc, time.time() + 90)
+    return "A jaką ustawić głośność, od zera do stu? Albo powiedz: nie zmieniaj"
+
+
+def wlacz_tryb(nazwa):
+    global _tryb, _tryb_cichy, _tryb_przed, TRYB
+    dane = pomoc.wczytaj_tryby(TRYBY_PLIK).get(nazwa)
+    if not dane:
+        return ustaw_tryb(nazwa)
+    if _tryb:
+        wylacz_tryb()
+    cechy = pomoc.TRYBY[nazwa]
+    _tryb_przed = {"TRYB": TRYB, "glosnosc": glosnosc_teraz() if dane["glosnosc"] is not None else None}
+    zle = []
+    for p in dane["programy"]:
+        if lokalna_komenda("otwórz " + str(p).lower(), wlasne=False) is NIE_ZNAM:
+            zle.append(str(p))
+    if dane["glosnosc"] is not None:
+        lokalna_komenda(f"głośność na {int(dane['glosnosc'])}", wlasne=False)
+    _tryb = nazwa
+    TRYB = "slowo" if cechy["imie"] else TRYB
+    oczy.zamknij()
+    powiedz(f"Tryb {nazwa} włączony" + (f", ale nie mogę otworzyć: {', '.join(zle)}" if zle else "") + ". Żeby skończyć, powiedz: Ciastek, koniec trybu")
+    _tryb_cichy = cechy["cisza"]
+    if cechy["znika"]:
+        postac("zniknij")
+    return ""
+
+
+def wylacz_tryb():
+    global _tryb, _tryb_cichy, TRYB
+    nazwa, _tryb, _tryb_cichy = _tryb, "", False
+    TRYB = _tryb_przed.get("TRYB", "rozmowa")
+    if _tryb_przed.get("glosnosc") is not None:
+        lokalna_komenda(f"głośność na {_tryb_przed['glosnosc']}", wlasne=False)
+    postac("wroc")
+    return f"Koniec trybu {nazwa}. Programy zostawiam otwarte" if pomoc.wczytaj_tryby(TRYBY_PLIK).get(nazwa, {}).get("programy") else f"Koniec trybu {nazwa}"
+
+
+# --- tlumacz na zywo ---
+
+def _pokaz_tlumacza():
+    global _tlumacz_okno
+    if _tlumacz_okno is None or _tlumacz_okno.poll() is not None:
+        tlumacz.NAPISY.unlink(missing_ok=True)
+        _tlumacz_okno = subprocess.Popen([sys.executable, str(FOLDER / "tlumacz.py"), "--okno"], creationflags=BEZ_OKNA)
+
+
+def _schowaj_tlumacza():
+    global _tlumacz_okno
+    if _tlumacz_okno and _tlumacz_okno.poll() is None:
+        _tlumacz_okno.kill()
+    _tlumacz_okno = None
+
+
+def _przetlumacz(nowe):
+    """{klucz: tlumaczenie}. Rzuca BladAI, gdy skonczyl sie limit."""
+    klucze = list(nowe)[:30]
+    surowe = pytaj_gemini([("user", json.dumps([nowe[k][:400] for k in klucze], ensure_ascii=False))], instrukcja=tlumacz.INSTRUKCJA, modele=MODELE_GEMINI, czas=20)
+    return tlumacz.rozbierz(surowe, klucze)
+
+
+def _ekran_do_tlumacza():
+    """Aktywne okno, a gdy go nie ma, caly ekran."""
+    from PIL import ImageGrab
+    okno = ctypes.windll.user32.GetForegroundWindow()
+    l, g, p, d = kursy.prostokat(okno) if okno else (0, 0, 0, 0)
+    return ImageGrab.grab((l, g, p, d), all_screens=True) if p - l > 200 and d - g > 100 else ImageGrab.grab()
+
+
+def tlumacz_ekran():
+    """Jednorazowo: tlumaczy to, co widac, i pokazuje na pol minuty."""
+    postac("mysl")
+    linie = [t for t in tlumacz.sklej(w_tle(lambda: tlumacz.czytaj(_ekran_do_tlumacza()))) if tlumacz.obce(t)]
+    linie = sorted(linie, key=len, reverse=True)[:12]
+    if not linie:
+        return "Nie widzę tu tekstu w obcym języku"
+    nowe = {tlumacz.klucz(t): t for t in linie}
+    gotowe = [t for t in _przetlumacz(nowe).values() if t]
+    if not gotowe:
+        return "Nie udało mi się tego przetłumaczyć"
+    _pokaz_tlumacza()
+    tlumacz.pokaz(gotowe[:8], 30)
+    nr = _tlumacz_nr
+
+    def potem():
+        time.sleep(31)
+        if nr == _tlumacz_nr:
+            _schowaj_tlumacza()
+    threading.Thread(target=potem, daemon=True).start()
+    return "Proszę, tłumaczenie jest na górze ekranu"
+
+
+def _tlumacz_na_zywo(nr):
+    pamiec_, od, zapytan, nastepne, zle = tlumacz.Pamiec(), time.time(), 0, 0, 0
+    powod = ""
+    while nr == _tlumacz_nr and not powod:
+        start = time.time()
+        try:
+            nowe = pamiec_.widac(tlumacz.sklej(tlumacz.czytaj(_ekran_do_tlumacza())), start)
+            if nowe and start > nastepne:
+                zapytan, nastepne = zapytan + 1, start + 2.5
+                wynik = _przetlumacz(nowe)
+                pamiec_.znane.update(wynik)
+                for k in wynik:             # czas pokazywania liczy sie od gotowego tlumaczenia
+                    pamiec_.od[k] = pamiec_.ostatnio[k] = time.time()
+            tlumacz.pokaz(pamiec_.napisy(time.time()))
+            zle = 0
+        except Przerwane:
+            pass
+        except BladAI as blad:
+            zle, nastepne = zle + 1, time.time() + 15
+            powod = f"Przestaję tłumaczyć. {blad}" if "limit" in str(blad) or "klucz" in str(blad) or zle > 4 else ""
+        except Exception as blad:
+            zle += 1
+            if zle in (1, 6):
+                print("(tłumacz:", repr(blad)[:250] + ")")
+            powod = "Tłumacz przestał działać. Szczegóły są w logu" if zle > 5 else ""
+        if time.time() - od > 7200:
+            powod = "Tłumaczę już dwie godziny, więc robię przerwę. Żeby wrócić, powiedz: tłumacz na żywo"
+        time.sleep(max(.3, 1.2 - (time.time() - start)))
+    print(f"(tłumacz: koniec, zapytań {zapytan})")
+    if nr == _tlumacz_nr:
+        _schowaj_tlumacza()
+        wiadomosci.put(powod)
+
+
+# --- kursy spoza YouTube ---
+
+def zacznij_kurs():
+    """Oglada to okno razem z uzytkownikiem i robi notatki z obrazu i dzwieku."""
+    global _kurs, _uczy_sie, _nauka_nr
+    if _uczy_sie:
+        return ucz_sie_z()
+    if "gemini" not in ai_wlaczone():
+        return "Do nauki potrzebuję Gemini i internetu"
+    okna = lista_okien()
+    wierzch = ctypes.windll.user32.GetForegroundWindow()
+    tytul = next((t for h, t, klasa in okna if h == wierzch and klasa not in ("Progman", "WorkerW", "Shell_TrayWnd", "TkTopLevel")), "")
+    if not tytul:
+        return "Kliknij najpierw okno z kursem i powiedz jeszcze raz: oglądaj ze mną"
+
+    def nowa_strona(t):
+        def odp(k):
+            if re.search(r"\b(nie)\b", k):
+                return "Dobra, na to nie patrzę. Wrócę, gdy włączysz poprzednią stronę"
+            if re.search(r"\b(tak|jasne|dawaj|ucz|patrz)\b", k) and _kurs:
+                _kurs.zgoda(t)
+                return "Dobra, patrzę dalej"
+            return None
+        wiadomosci.put((f"Zmieniła się strona na: {t[:60]}. Mam się uczyć też z niej?", odp))
+    _nauka_nr += 1
+    _uczy_sie = tytul[:80]
+    _kurs = kursy.Ogladanie(wierzch, tytul, ctypes.windll.user32.GetForegroundWindow, lambda h: next((t for x, t, _ in lista_okien() if x == h), ""), nowa_strona)
+    _kurs.zacznij()
+    threading.Thread(target=_ucz_sie_z_kursu, args=(_nauka_nr, _kurs, tytul), daemon=True).start()
+    return "Dobra, oglądam razem z Tobą. Patrzę tylko na to okno i słucham dźwięku komputera. Nic nie nagrywam na dysk. Na koniec powiedz: skończ się uczyć"
+
+
+def _ucz_sie_z_kursu(nr, k, tytul):
+    global _uczy_sie, _kurs
+    czesci, powod = [], ""
+    while True:
+        try:
+            material = k.gotowe.get(timeout=2)
+        except queue.Empty:
+            if nr != _nauka_nr:
+                k.koniec.set()
+                return
+            continue
+        if material is None or nr != _nauka_nr:
+            break
+        try:
+            n = _notatka(nr, "", 0, 0, "", tytul, gotowe=kursy.zapytanie(nauka.PROSBA, *material, tytul))
+            if n:
+                czesci.append(n)
+            print(f"(kurs: zdjęć {len(material[0])}, dźwięk {len(material[1]) // 32000} s, {'notatki są' if n else 'nic do zapisania'})")
+        except BladAI as blad:
+            powod = str(blad)
+            print("(kurs:", powod + ")")
+            if "limit" in powod or "klucz" in powod:
+                k.koniec.set()
+                break
+        except Exception as blad:
+            powod = "Coś poszło nie tak"
+            print("(kurs:", repr(blad)[:300] + ")")
+    if nr != _nauka_nr:
+        return
+    _uczy_sie, _kurs = "", None
+    uwaga = " Ta strona nie pozwala oglądać obrazu, więc nauka skończyła się wcześniej." if k.zablokowane else " Nie słyszałem dźwięku, więc uczyłem się z samego obrazu." if k.bez_dzwieku else ""
+    if not czesci:
+        wiadomosci.put("Nic nie zapisałem." + uwaga + (f" {powod}" if powod else "" if uwaga else " To nie wyglądało na kurs albo trwało za krótko"))
+        return
+    n = nauka.dopisz(WIEDZA, nauka.polacz(czesci), "", tytul[:150])
+    wiadomosci.put(f"Nauczyłem się: {n['temat']}. Mam {nauka.odmien(len(n['zasady']), 'wskazówkę', 'wskazówki', 'wskazówek')}." + uwaga + (f" Części nie zapisałem: {powod}" if powod else ""))
+
+
+def komendy_nowe(k, oryginal):
+    global _tlumacz_nr, czeka_na
+    if not (pomoc and kopia and kursy and tlumacz and nauka):
+        return NIE_ZNAM
+    if re.fullmatch(r"(?:zrób|zapisz) (?:mi )?(?:swoją|twoją|własną|kopię siebie|kopię ciastka|kopię swoich (?:danych|ustawień))(?: kopię)?(?: zapasową)?(?: na (?:pendrive\w*|pendrajw\w*|dysk))?", k):
+        postac("mysl")
+        gdzie = None
+        if "pen" in k:
+            gdzie = w_tle(kopia.pendrive)
+            if not gdzie:
+                return "Nie widzę pendrive'a. Włóż go i powiedz jeszcze raz"
+            gdzie = gdzie / "Kopie Ciastka"
+        plik = w_tle(kopia.zrob, gdzie)
+        return f"Kopia gotowa, {'na pendrivie' if gdzie else 'w Dokumentach'}, w folderze Kopie Ciastka. Nie ma w niej klucza Gemini" + ("" if gdzie else ". Dla pewności możesz ją skopiować na pendrive") if plik else "Kopia się nie udała"
+    if re.fullmatch(r"(?:wczytaj|przywróć|odzyskaj) (?:swoją |twoją |ostatnią |moją )?(?:kopię|dane)(?: (?:ciastka|zapasową|swoich danych|siebie|z pendrive\w*))*", k):
+        return wczytaj_kopie()
+    if re.fullmatch(r"(?:(?:powiedz|sprawdź)(?: mi)?,? )?co (?:ci )?(?:się |ci się |jest )?(?:zepsuło|popsuło|nie działa|nie działało|zepsute|nie zadziałało|poszło nie tak)(?: ostatnio| wcześniej| dzisiaj| dziś)?|(?:czy )?(?:masz|były|miałeś) (?:jakieś |ostatnio )?(?:błędy|problemy)|sprawdź (?:swój |swoje )?(?:log\w*|dziennik|błędy)|czemu (?:nie działasz|się zawieszasz|lagujesz)", k):
+        return pomoc.opowiedz(pomoc.linie_logu(FOLDER / "poprzedni.log", DZIENNIK)[-6000:])
+    if re.fullmatch(r"(?:przygotuj|spakuj|pokaż|zrób|daj)(?: mi)? (?:swój |twój |ten )?log\w*(?: do wysłania| dla (?:mnie|brata|claude\w*))?", k):
+        return przygotuj_log()
+    if re.fullmatch(r"(?:(?:włącz|zacznij|uruchom|pokaż|zrób) )?(?:mi )?samoucz\w+(?: od nowa| jeszcze raz)?|naucz mnie (?:z )?(?:ciebie |ciebie )?(?:korzystać|używać|obsługiwać)(?: z ciebie| ciebie| cię)?|jak (?:z ciebie|cię|ciebie) (?:korzystać|używać)", k):
+        return samouczek(0, "Pokażę Ci kilka rzeczy na żywo. ")
+    if re.fullmatch(r"(?:(?:podpowiedz|powiedz|pokaż) (?:mi )?coś nowego|co (?:nowego )?(?:jeszcze )?mogę (?:jeszcze )?wypróbować)", k):
+        podpowiadacz.dane["kiedy"] = 0
+        return podpowiadacz.nastepna() or "Znasz już wszystko, co miałem w zanadrzu!"
+    m = re.fullmatch(r"(?:(?:włącz|uruchom|odpal|ustaw|przejdź w|przełącz na) )?tryb (?:do )?(nagryw\w+|nagra\w+|grani\w+|gracza|nauk\w+|film\w*|kino\w*)", k)
+    if m and pomoc.ktory_tryb(m.group(1)) and not znajdz_umiejetnosc(k):
+        return wlacz_tryb(pomoc.ktory_tryb(m.group(1)))
+    m = re.fullmatch(r"(?:zmień|skonfiguruj|edytuj|popraw) (?:programy w |ustawienia )?(?:tryb\w*) (?:do )?(nagryw\w+|nagra\w+|grani\w+|gracza|nauk\w+|film\w*|kino\w*)", k)
+    if m and pomoc.ktory_tryb(m.group(1)):
+        return ustaw_tryb(pomoc.ktory_tryb(m.group(1)))
+    if re.fullmatch(r"(?:koniec|wyłącz|zakończ|skończ) (?:ten )?tryb\w*(?: (?:nagryw\w+|nagra\w+|grani\w+|nauk\w+|film\w*|kino\w*))?|koniec (?:nagrywania|grania|filmu|kina)", k):
+        return wylacz_tryb() if _tryb else NIE_ZNAM
+    if re.fullmatch(r"(?:włącz )?tłumacz(?:a|enie)? na żywo|tłumacz (?:mi )?(?:na bieżąco|cały czas)(?: (?:ekran|grę|napisy|tę grę))?|(?:tłumacz|włącz tłumacza)(?: mi)? (?:tę |tej |do )?(?:grę|gry|napisy)", k):
+        if "gemini" not in ai_wlaczone():
+            return "Do tłumaczenia potrzebuję Gemini i internetu"
+        _tlumacz_nr += 1
+        _pokaz_tlumacza()
+        threading.Thread(target=_tlumacz_na_zywo, args=(_tlumacz_nr,), daemon=True).start()
+        return "Tłumaczę. Polskie napisy pojawią się na górze ekranu. W grze ustaw okno bez ramek, bo na pełnym ekranie może ich nie być widać"
+    if re.fullmatch(r"(?:wyłącz|zatrzymaj|zamknij) (?:tego )?tłumacz\w*(?: na żywo)?|(?:przestań|nie|skończ|koniec) (?:już )?tłumacz\w*", k):
+        if _tlumacz_okno is None:
+            return "Teraz nic nie tłumaczę"
+        _tlumacz_nr += 1
+        _schowaj_tlumacza()
+        return "Dobra, koniec tłumaczenia"
+    if re.fullmatch(r"(?:przetłumacz|tłumacz)(?: mi)? (?:to|ekran|tekst z ekranu|to co (?:widać|jest na ekranie|widzisz)|co (?:jest|widać) na ekranie|to okno|tę stronę)", k):
+        if "gemini" not in ai_wlaczone():
+            return "Do tłumaczenia potrzebuję Gemini i internetu"
+        try:
+            return tlumacz_ekran()
+        except (ImportError, OSError, RuntimeError) as blad:
+            print("(tłumacz:", repr(blad)[:250] + ")")
+            return "Nie umiem odczytać tekstu z tego ekranu"
+    if re.fullmatch(r"(?:oglądaj|obejrzyj|patrz)(?: to)? (?:razem )?ze mną(?: (?:ten |to )?(?:kurs|film|lekcję|wykład))?(?: i (?:się )?ucz(?: się)?)?|(?:po|na)?ucz się (?:z |ze )(?:ekranu|(?:tego )?kursu|tej lekcji|tego wykładu|tego co (?:leci|widzisz|oglądam|jest na ekranie))", k):
+        return zacznij_kurs()
+    return NIE_ZNAM
+
+
 # ===== KOMENDY =====
 
 NIE_ZNAM = object()
@@ -5298,6 +5711,8 @@ def lokalna_komenda(k, prog=0.76, oryginal=None, wlasne=True):
     prog: jak bardzo nazwa programu musi pasowac (0-1).
     """
     global koniec_rozmowy, TRYB
+    if podpowiadacz:
+        podpowiadacz.uzyl(k)
     if k in ("koniec", "do widzenia", "dobranoc") or re.fullmatch(
             r"(możesz )?(wyłącz|wyłączyć|zamknij) (się|ciastka|program ciastek)"
             r"( całkowicie| zupełnie| teraz| proszę| do końca| już)*|"
@@ -5600,7 +6015,9 @@ zadanie OPIS CELU (gdy trzeba kilku kroków na ekranie, np. zadanie włącz na Y
 do grania; opis pełny, własnymi słowami użytkownika)
 rozwiąż problem TREŚĆ (gdy prosi, żeby dobrze pomyśleć, albo zadanie jest wieloetapowe: matematyka, logika, planowanie,
 błąd w kodzie; podaj pełną treść) | ucz się z tego (gdy chce, żebyś nauczył się z otwartego filmu, poradnika albo strony) |
-czego się nauczyłeś z poradników | zrób plugin OPIS (plugin na serwer Minecraft, buduje plik jar; przepisz cały opis razem z silnikiem i wersją, jeśli padły) |
+czego się nauczyłeś z poradników | tłumacz na żywo (polskie napisy do gry albo filmu) |
+przetłumacz ekran | tryb nagrywanie | tryb granie | tryb nauka | tryb film | koniec trybu | co się zepsuło | samouczek | zrób swoją kopię | wczytaj kopię |
+oglądaj ze mną (uczy się z kursu spoza YouTube) | zrób plugin OPIS (plugin na serwer Minecraft, buduje plik jar; przepisz cały opis razem z silnikiem i wersją, jeśli padły) |
 popraw plugin CO (zmienia ostatni plugin) | posprzątaj komputer (pokazuje listę niepotrzebnych plików, usuwa dopiero użytkownik) | narysuj OPIS (tworzy obrazek) | zrób to samo, ale ZMIANA (poprawia ostatni obrazek) |
 przeczytaj to (czyta na głos cały tekst z otwartego okna) | przeczytaj najważniejsze (skrót tego tekstu) |
 naucz się OPIS (gdy prosi, żebyś się czegoś nauczył, albo ustala, co masz robić po jakichś słowach, np. jak powiem X to zrób Y;
@@ -6065,7 +6482,7 @@ def pewna_komenda(slysze):
         import ast
         _wzory_komend = []
         for f in ast.parse(Path(__file__).read_text(encoding="utf-8")).body:
-            if not isinstance(f, ast.FunctionDef) or f.name not in ("komendy_zycia", "komendy_dodatkow"):
+            if not isinstance(f, ast.FunctionDef) or f.name not in ("komendy_zycia", "komendy_dodatkow", "komendy_nowe"):
                 continue
             for w in f.body + [x for y in f.body if isinstance(y, ast.If) for x in y.body]:
                 c = w.test if isinstance(w, ast.If) else w.value if isinstance(w, ast.Assign) else None
@@ -6646,7 +7063,7 @@ class Mowca:
         _nr_wypowiedzi = (_nr_wypowiedzi + 1) % 4
         self.znacznik, self.nr, self.calosc = _nr_wypowiedzi, 0, ""
         self.w_tle = ThreadPoolExecutor(1)
-        self.edge = GLOS in ("auto", "edge") and time.time() >= _edge_przerwa
+        self.edge = not _tryb_cichy and GLOS in ("auto", "edge") and time.time() >= _edge_przerwa
 
     def przygotuj(self, zdanie):
         self.nr += 1
@@ -6690,6 +7107,9 @@ class Mowca:
 
 def powiedz_glosem(tekst, kolejnosc):
     global _edge_przerwa
+    if _tryb_cichy:                         # np. tryb nagrywanie: tylko dymek
+        zaczynam_mowic()
+        return
     glosy = {"edge": glos_edge, "piper": glos_piper, "windows": glos_windows}
     for nazwa in kolejnosc:
         if nazwa == "edge" and GLOS == "auto" and time.time() < _edge_przerwa:
@@ -6860,6 +7280,9 @@ def obsluz(komenda, po_imieniu=True, nagranie=None):
         postac("zniknij")
         zapisz_rozmowe(w_tle=False)
         return False, stan
+    if (PODPOWIADA and podpowiadacz and stan == WYKONANE and isinstance(odpowiedz, str) and 0 < len(odpowiedz) < 160 and not isinstance(odpowiedz, Powiedziane)
+            and not _tryb and _dla_telefonu is None and not noc() and TRYB != "slowo" and not karta.gra):
+        odpowiedz = ". ".join(x for x in (odpowiedz.rstrip("."), podpowiadacz.nastepna()) if x) if podpowiadacz.dane["kiedy"] + podpowiadacz.CO_ILE < time.time() else odpowiedz
     powiedz(odpowiedz)
     postac("normalnie")
     zdejmij_okulary()
@@ -7235,6 +7658,9 @@ if __name__ == "__main__":
     if "--instaluj" in sys.argv or "--odinstaluj" in sys.argv:
         print(zainstaluj() if "--instaluj" in sys.argv else odinstaluj())
         sys.exit()
+    if "--kopia" in sys.argv:
+        ile = sys.argv[sys.argv.index("--kopia") + 1]
+        wiadomosci.put("Wróciłem z kopii! Mam znowu swoje notatki, umiejętności i ustawienia" if ile != "0" else "Nie udało się wczytać kopii, więc nic nie zmieniłem")
     if "--po-aktualizacji" in sys.argv or "--cofnieta" in sys.argv:
         time.sleep(3)
         wiadomosci.put(f"Zaktualizowany! Mam teraz wersję {WERSJA}" if "--cofnieta" not in sys.argv else "Nowa wersja się nie uruchomiła, więc wróciłem do poprzedniej")

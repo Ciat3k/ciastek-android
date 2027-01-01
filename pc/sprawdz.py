@@ -300,6 +300,68 @@ wynik = sprzatanie.usun(znalezione["pobrane"] + znalezione["duplikaty"])
 print("kosz:", przed, "->", sprzatanie.kosz(), "wynik", wynik)
 assert wynik[1] and not wynik[2] and sprzatanie.kosz()[1] >= przed[1] + 3 and os.path.exists(os.path.join(pobrane, "film.mp4")) and not os.path.exists(os.path.join(pobrane, "film (1).mp4"))
 assert sprzatanie.oproznij_kosz() and sprzatanie.kosz()[1] == 0
+import kopia  # noqa: E402
+import kurs  # noqa: E402
+import tlumacz  # noqa: E402
+
+
+def obraz_do_logu(nazwa):
+    b = BytesIO()
+    ImageGrab.grab().convert("RGB").save(b, "JPEG", quality=70)
+    k = base64.b64encode(b.getvalue()).decode()
+    for i in range(0, len(k), 1800):
+        print(f"OBRAZ {nazwa} {i:06} {k[i:i + 1800]}")
+
+
+(FOLDER / "notatki.txt").write_text("proba", encoding="utf-8")
+k1 = kopia.zrob()
+print("kopia:", k1, kopia.znajdz()[:2], "| wczytane", kopia.wczytaj(k1, Path(tempfile.mkdtemp())), "| pendrive", kopia.pendrive())
+print("log:", jarvis.przygotuj_log()[:60], (FOLDER / "do_wyslania" / "ciastek-log.txt").read_text(encoding="utf-8-sig")[:120])
+print("glosnosc:", jarvis.glosnosc_teraz())
+w = subprocess.run([sys.executable, "-m", "pip", "download", "--no-deps", "--only-binary=:all:", "--python-version", "3.14", "-d", tempfile.mkdtemp(), "winrt-Windows.Media.Ocr", "winrt-Windows.Graphics.Imaging",
+                    "winrt-Windows.Globalization", "soundcard"], capture_output=True, text=True)
+print("dodatki dla Pythona 3.14:", w.returncode, w.stderr[-300:])
+okno = subprocess.Popen([sys.executable, "-c", "import tkinter as t; o=t.Tk(); o.title('Kurs testowy'); o.geometry('900x420+60+200'); o.configure(bg='white'); "
+                         "t.Label(o,text='You have to find the golden key\\nbefore the door closes forever',font=('Segoe UI',26),bg='white').pack(pady=60); "
+                         "t.Label(o,text='Musisz znaleźć klucz do zamku',font=('Segoe UI',20),bg='white').pack(); o.attributes('-topmost',True); o.focus_force(); o.mainloop()"])
+time.sleep(5)
+uch = next(h for h, t, _ in jarvis.lista_okien() if t == "Kurs testowy")
+start = time.time()
+linie = tlumacz.sklej(tlumacz.czytaj(kurs.zdjecie(uch)))
+print(f"ocr: {time.time() - start:.2f} s", linie, [t for t in linie if tlumacz.obce(t)])
+assert any("golden key" in t and "before" in t and tlumacz.obce(t) for t in linie)
+jarvis._pokaz_tlumacza()
+tlumacz.pokaz(["Musisz znaleźć złoty klucz, zanim drzwi zamkną się na zawsze"], 60)
+time.sleep(5)
+assert jarvis._tlumacz_okno.poll() is None
+widac = ctypes.windll.user32.FindWindowW("TkTopLevel", "tk")
+print("napisy: okno", bool(widac))
+obraz_do_logu("napisy")
+jarvis._schowaj_tlumacza()
+kurs.CO_ILE, kurs.KAWALEK = 1, 6
+o = kurs.Ogladanie(uch, "Kurs testowy", lambda: uch, lambda h: next((t for x, t, _ in jarvis.lista_okien() if x == h), ""), print)
+o.zacznij()
+time.sleep(9)
+o.koniec.set()
+m = o.gotowe.get(timeout=10)
+print("kurs: zdjec", len(m[0]), "dzwiek", len(m[1]), "blad dzwieku:", o.bez_dzwieku)
+assert m[0]
+okno.kill()
+import asyncio  # noqa: E402
+import edge_tts  # noqa: E402
+ZDANIA = "Był chłodny, jesienny wieczór. Detektyw zamknął drzwi i spojrzał na miasto. Nie spodziewał się, że ta noc zmieni wszystko."
+for nazwa, glos, tempo, ton in (("1-Marek-lektor", "pl-PL-MarekNeural", "-6%", "-14Hz"), ("2-Andrew", "en-US-AndrewMultilingualNeural", "+0%", "+0Hz"), ("3-Brian", "en-US-BrianMultilingualNeural", "+0%", "-4Hz"),
+                                ("4-Florian", "de-DE-FlorianMultilingualNeural", "+0%", "-4Hz"), ("5-Remy", "fr-FR-RemyMultilingualNeural", "+0%", "-4Hz"), ("6-Giuseppe", "it-IT-GiuseppeMultilingualNeural", "+0%", "-4Hz"),
+                                ("7-Ava", "en-US-AvaMultilingualNeural", "+0%", "+0Hz")):
+    plik = Path(tempfile.mkdtemp()) / "g.mp3"
+    try:
+        asyncio.run(edge_tts.Communicate(ZDANIA, glos, rate=tempo, pitch=ton).save(str(plik)))
+        k = base64.b64encode(plik.read_bytes()).decode()
+        print("glos", nazwa, len(k))
+        for i in range(0, len(k), 1800):
+            print(f"OBRAZ glos-{nazwa} {i:06} {k[i:i + 1800]}")
+    except Exception as blad:
+        print("glos", nazwa, repr(blad)[:200])
 import pluginy  # noqa: E402
 start = time.time()
 pluginy.pobierz_narzedzia(lambda t: None)

@@ -20,7 +20,7 @@ WYNIK = FOLDER / "sprzatanie.json"
 DZIEN, MB = 86400, 2 ** 20
 STARY_TEMP, STARY_INSTALATOR, STARY_PLIK, DUZY_PLIK = 7, 30, 180, 200 * MB
 OMIJAJ = {"appdata", "windows", "program files", "program files (x86)", "programdata", "node_modules", "venv", ".venv", "__pycache__", "$recycle.bin",
-          "system volume information", "saved games", "my games", "saves", ".minecraft", "steamapps", "steamlibrary", "kopie", "kopie projektów", "kopie_projektow"}
+          "system volume information", "saved games", "my games", "saves", ".minecraft", "steamapps", "steamlibrary", "kopie", "kopie projektów", "kopie ciastka", "kopie_projektow"}
 # Folder z takim plikiem to czyjs projekt, zapis gry albo program: nie wchodzi tam wcale
 PROJEKT = re.compile(r"(\.git|project\.godot|package\.json|level\.dat|pack\.mcmeta|requirements\.txt|unins\d+\.exe|.+\.(uproject|sln|csproj|blend|rbxl|rbxlx|aep|prproj|flp|py|dll))", re.I)
 # Takich plikow nie proponuje nigdy
