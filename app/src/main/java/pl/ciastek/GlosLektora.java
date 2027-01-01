@@ -42,7 +42,7 @@ final class GlosLektora {
             "75bd34dcbdc4dd98d763954756b4b34b4208100497c836381542e4d73dcefa9c", "ac8d115c6295831b1315927234302b2689b767231648f85a53a027024373ec4a",
             "0d4312baf0733874eb579dc7d46c33bc94446b5d23c22b67a40dd98e89b22978");
 
-    static String wybrany(Ustawienia u) { return u.p.getString("lektor_ladny", "mc_speech"); }
+    static String wybrany(Ustawienia u) { return u.p.getString("lektor_ladny", "meski_wg_glos"); }
     static void wybierz(Ustawienia u, String nazwa) { u.ustaw("lektor_ladny", nazwa); }
 
     private static File folder(Context c, String nazwa) { return new File(c.getFilesDir(), "lektor/" + nazwa); }
@@ -108,6 +108,8 @@ final class GlosLektora {
     private final Runnable poKwestii;
     private final ExecutorService robi = Executors.newSingleThreadExecutor(), gra = Executors.newSingleThreadExecutor();    // następną przygotowuje, gdy poprzednia jeszcze gra
     private volatile boolean dziala = true;
+    private int ile;
+    private long razem;
 
     GlosLektora(Context c, String nazwa, AudioAttributes a, Runnable poKwestii) {
         this.poKwestii = poKwestii;
@@ -135,7 +137,8 @@ final class GlosLektora {
                         long start = android.os.SystemClock.elapsedRealtime();
                         GeneratedAudio w = silnik.generate(t.matches(".*[.?!…]") ? t : t + ".", 0, tempo);
                         d = dzwiek(w.getSamples(), w.getSampleRate());
-                        Dziennik.pisz("Lektor, głos gotowy po " + (android.os.SystemClock.elapsedRealtime() - start) + " ms");
+                        ile++;
+                        razem += android.os.SystemClock.elapsedRealtime() - start;
                     }
                 } catch (RuntimeException x) {
                     Dziennik.pisz("Lektor, głos: " + x);
@@ -190,6 +193,7 @@ final class GlosLektora {
     void zamknij() {
         if (!dziala) return;
         dziala = false;
+        robi.execute(() -> Dziennik.pisz("Lektor, przygotowanie głosu średnio " + razem / Math.max(1, ile) + " ms"));
         robi.execute(silnik::free);                                  // po zdaniu, które właśnie powstaje
         robi.shutdown();
         try {

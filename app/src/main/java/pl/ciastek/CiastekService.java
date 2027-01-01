@@ -640,6 +640,13 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
         return "Lektor wyłączony";
     }
 
+    String wymowaLektora(String imie, String jak) {
+        Wymowa w = new Wymowa(u.p.getString("lektor_wymowa", ""));
+        w.dodaj(imie + "=" + jak);
+        u.ustaw("lektor_wymowa", w.zapis());
+        return "Dobra, lektor będzie czytał " + jak;
+    }
+
     String zmienLektora(int numer) {
         h.post(() -> Lektor.zmien(this, u, lektor, numer, t -> zadanie(() -> mow(t))));
         return "";

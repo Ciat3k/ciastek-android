@@ -78,7 +78,7 @@ def _litery(slowa):
 class Slownik:
     """Poprawia slowa zle odczytane z ekranu: 'Nozco' to 'No co', a 'siestad' to 'sie stad'. Rusza tylko slowa, ktorych po polsku nie ma."""
     PODOBNE = [set("iltjłfí1"), set("oceaęóąć0dhb"), set("rpnmvuńk"), set("gqyj"), set("zsżźś")]
-    KONCOWKI = set("by byś my mi nie ci ją na go mu ty bym byście aby ta to te li ny wy ne ach a i u o w z".split())     # 'garazami' to nie 'garaza mi'
+    KONCOWKI = set("by byś my mi nie ci ją na go mu ty bym byście aby ta to te li ny wy ne ach cie cię a i u o w z".split())     # 'garazami' to nie 'garaza mi'
     OBCE = str.maketrans("âîêôûëïșțöšžÂÎÊÔÛËÏȘȚÖŠŽ", "aieoueistóśżAIEOUEISTÓŚŻ")
 
     def __init__(self, plik=FOLDER / "slowa.txt"):
@@ -93,11 +93,11 @@ class Slownik:
     def _ogonki(self, s):
         """To slowo albo takie samo z brakujacymi ogonkami. Ogonka, ktory widac, nigdy nie zdejmuje."""
         lepsze = self.bez.get(s.translate(_BEZ_OGONKOW))
-        if lepsze and any(a != b and not a.isascii() for a, b in zip(s, lepsze)):
+        if lepsze and any(a != b and not a.isascii() and not {a, b} <= {'ź', 'ż'} for a, b in zip(s, lepsze)):
             lepsze = None
         if s not in self.miejsce:
             return lepsze
-        return lepsze if lepsze and len(s) > 2 and (self.miejsce[lepsze] + 1) * 30 < self.miejsce[s] else s
+        return lepsze if lepsze and len(s) > 2 and (self.miejsce[lepsze] + 1) * 20 < self.miejsce[s] else s
 
     def _czesc(self, s, ostro=False):
         """Najczestsze slowo o tych literach, o ile jest dosc czeste jak na swoja dlugosc."""
@@ -107,7 +107,19 @@ class Slownik:
         m = self.miejsce[w]
         if len(w) == 1:
             return w if w in "iwzoau" and not ostro else None
-        return w if m < ((150 if ostro else 400) if len(w) < 4 else 3000 if len(w) == 4 else 25000) else None
+        return w if m < ((150 if ostro else 3000 if w.endswith('ć') else 400) if len(w) < 4 else 3000 if len(w) == 4 else 60000) else None
+
+    SKLEJONE = dict(x.split("=") for x in "aty=a ty;aco=a co;onim=o nim;oniej=o niej;znim=z nim;znimi=z nimi;znią=z nią;wnim=w nim;wgrę=w grę;wogóle=w ogóle;ijestem=i jestem;toma=to ma;ito=i to;ico=i co;ajak=a jak;lle=ile;iest=jest;lo=i o".split(";"))
+
+    def _z_el(self, s):
+        """'l' czesto wychodzi zamiast 'ł', a czasem 't', takze kilka razy w jednym slowie."""
+        gdzie, naj = [i for i, c in enumerate(s) if c in "tlf"][:5], None
+        proby = ["".join("ł" if i in gdzie and maska >> gdzie.index(i) & 1 else c for i, c in enumerate(s)) for maska in range(1, 1 << len(gdzie))]
+        for w in proby + [s[:i] + "łt" + s[i + 1:] for i in gdzie if s[i] == "t"]:
+            w = self._ogonki(w)
+            if w and self.miejsce[w] < (250000 if naj is None else self.miejsce[naj]):
+                naj = w
+        return naj
 
     def _jedna_litera(self, s):
         """Slowo rozniace sie jedna litera, ktora latwo pomylic z ta druga."""
@@ -122,13 +134,17 @@ class Slownik:
 
     def slowo(self, s):
         """Poprawione male slowo albo None, gdy nie wiadomo, co to jest."""
-        w = self._ogonki(s)
+        if s in self.SKLEJONE:
+            return self.SKLEJONE[s]
+        w, l = self._ogonki(s), self._z_el(s) if len(s) > 2 else None
         if w:
-            return w
+            return l if l and (self.miejsce[l] + 1) * 100 < self.miejsce[w] else w
+        if l:
+            return l
         wyniki = []
         for i in range(1, len(s)):
             a, b = self._czesc(s[:i]), self._czesc(s[i:])
-            if a and b and b not in self.KONCOWKI and len(a + b) > 3 and max(len(a), len(b)) > 2 - (len(a) > 1 and len(b) > 1):
+            if a and b and (b not in self.KONCOWKI or a.endswith('ć') and b in ('mu', 'go', 'ją', 'mi', 'ci')) and len(a + b) > 3 and max(len(a), len(b)) > 2 - (len(a) > 1 and len(b) > 1):
                 wyniki.append((self.miejsce[a] + self.miejsce[b] + 300 * (min(len(a), len(b)) == 1), a + " " + b))
         if not wyniki and len(s) < 9:
             for i in range(2, len(s) - 2):  # spacja odczytana jako litera
@@ -179,6 +195,18 @@ def slownik():
     if _slownik is None:
         _slownik = Slownik()
     return _slownik
+
+
+def do_czytania(t):
+    """Bez znakow, ktore glos czyta jako 'kropka', i bez resztek zlego odczytu."""
+    t = re.sub(r"\s+", " ", re.sub(r"[=•·_*~|/\\<>^]", " ", t)).strip()
+    t = re.sub(r"([.?!…])0 (?=[^\W\d_])", r"\1 O ", t)
+    t = re.sub(r"(?<=[^\W\d_])([.…]+|[?!]+)[^\WA-ZĄĆĘŁŃÓŚŹŻ_]{1,2}(?=$| -| ?[A-ZĄĆĘŁŃÓŚŹŻ])", r"\1", t)
+    t = re.sub(r"(?<=[^\W\d_])\.(?=[a-ząćęłńóśźż])", " ", t)
+    t = re.sub(r"(?<=[^\W\d_]),(?=[^\W\d_])", ", ", t)
+    t = re.sub(r"[.,;:?!…]{2,}", lambda m: next((z for z in "?!" if z in m[0]), "…" if ".." in m[0] or "…" in m[0] else "." if "." in m[0] else ","), t)
+    t = re.sub(r"(?<=[.?!…,:]) ?[-–—]+ ?(?=[^\W\d_])", " ", t)
+    return re.sub(r"\s+", " ", re.sub(r"^[ \-–—.,]+|[ \-–—]+$", "", t)).strip()
 
 
 def te_same(a, b):
@@ -291,6 +319,7 @@ class Napisy:
     def __init__(self):
         self.tekst, self.od, self.start, self.gotowe, self.pusto_od = "", 0, 0, True, 0
         self.koncowka, self.stale, self.powiedziane, self.ksztalt, self.ksztalt_kiedy = [], {}, [], None, 0
+        self.ostatnia = (0, 0)              # ile slow miala ostatnia kwestia i kiedy byla widoczna
 
     def bez_stalych(self, linie, t):
         """Logo albo przycisk, ktory wisi caly czas, to nie napis."""
@@ -338,12 +367,16 @@ class Napisy:
             return []
         ile = 0
         for n in range(min(len(slowa), len(self.koncowka)), 0, -1):      # poczatek, ktory juz byl czytany
+            # Tylko dopisywany napis: cala poprzednia linijka albo dlugi kawalek. Samo "to" na styku to przypadek
+            if not (t - self.ostatnia[1] < 1.5 and n >= self.ostatnia[0]) and (n < 3 or len("".join(x for _, x in slowa[:n])) < 10):
+                continue
             a, b = self.koncowka[-n:], [x for _, x in slowa[:n]]
             # Ostatnie slowo musi sie zgadzac, inaczej zginelyby krotkie slowa na styku
             if difflib.SequenceMatcher(None, a[-1], b[-1]).ratio() > .7 and difflib.SequenceMatcher(None, " ".join(a), " ".join(b)).ratio() > .88:
                 ile = n
                 break
         self.koncowka = (self.koncowka + [x for _, x in slowa[ile:]])[-40:]
+        self.ostatnia = (self.ostatnia[0] + len(slowa) - ile if ile and t - self.ostatnia[1] < 1.5 else len(slowa), self.ostatnia[1])
         self.powiedziane = [p for p in self.powiedziane if t - p[1] <= 12][-10:] + [[normy, t]]
         reszta = " ".join(w for w, _ in slowa[ile:]).strip(" -–—|")
         return [reszta] if re.search(r"[^\W\d_]{2,}|^[^\W\d_]$", reszta) else []
@@ -363,6 +396,8 @@ class Napisy:
         if tekst:
             if not ten:
                 self.ksztalt = ksztalt
+                if self.gotowe:
+                    self.ostatnia = (self.ostatnia[0], self.ksztalt_kiedy)
             self.ksztalt_kiedy = t
         if ten:
             self.pusto_od = 0
@@ -833,7 +868,7 @@ class Lektor:
                         print("(lektor, tłumaczenie:", repr(blad)[:120] + ")")
                         continue
                 self.poprzednie = (self.poprzednie + [x for _, x in swieze])[-8:]
-                zdanie = " ".join(x for x in teksty if x).strip()
+                zdanie = do_czytania(" ".join(x for x in teksty if x))
                 if not zdanie:
                     continue
                 nr = (nr + 1) % 12

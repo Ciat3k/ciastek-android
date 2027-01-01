@@ -162,6 +162,8 @@ final class Dodatki {
         if (k.matches("(?:(?:włącz|uruchom|zrób|daj|zacznij|odpal) )?(?:mi )?(?:tryb )?[lr]ektor(?:a|em)?(?: do (?:filmu|serialu))?|(?:bądź|zostań|rób)(?: mi| moim| dla mnie)? (?:za )?(?:moim )?[lr]ektor(?:em|a)|czytaj (?:mi )?(?:na głos )?(?:te )?napisy(?: na głos| z filmu)?"))
             return s.wlaczLektora();
         if (k.matches("(?:wyłącz\\S*|zakończ|skończ|zatrzymaj|koniec|stop)(?: tego| tryb)? [lr]ektor\\S*|(?:przestań|skończ|nie) (?:już )?(?:czytać|czytaj) (?:tych |te )?napis\\S*")) return s.wylaczLektora();
+        java.util.regex.Matcher wym = java.util.regex.Pattern.compile("(?:lektor\\S* )?(?:czytaj|wymawiaj|mów) (?:imię )?(\\p{L}{2,25}) (?:jako|jak) (\\p{L}{2,28})").matcher(k);
+        if (wym.matches()) return s.wymowaLektora(wym.group(1), wym.group(2));
         java.util.regex.Matcher lek = java.util.regex.Pattern.compile("(?:(?:zmie[ńn]i?|inny|następny|przełącz|ustaw|włącz) )?(?:głos )?[lr]ektor\\S*(?: na)?(?: głos)?(?: numer)?(?: (\\d|jeden|pierwszy|dwa|drugi|trzy|trzeci|cztery|czwarty|pięć|piąty|sześć|szósty|siedem|siódmy|osiem|ósmy))?").matcher(k);
         if (lek.matches() && (lek.group(1) != null || k.matches("(?:zmie|inny|następny|przełącz).*"))) {
             int n = 0;

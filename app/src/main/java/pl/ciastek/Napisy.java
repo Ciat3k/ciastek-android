@@ -224,7 +224,7 @@ final class Napisy {
         return 2.0 * d[b.length()] / (a.length() + b.length());
     }
 
-    private static String litery(List<String> l) {
+    static String litery(List<String> l) {
         return java.text.Normalizer.normalize(String.join("", l).replace('ł', 'l'), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
     }
 
@@ -250,6 +250,8 @@ final class Napisy {
     private String tekst = "";
     private double od, start, pustoOd = -1;
     private boolean gotowe = true;
+    private int ostatnia;                                            // ile słów miała ostatnia kwestia i kiedy była widoczna
+    private double ostatniaKiedy;
     private final List<String> koncowka = new ArrayList<>();
     private final List<Powiedziana> powiedziane = new ArrayList<>();
     private final Map<String, double[]> stale = new LinkedHashMap<>();
@@ -342,10 +344,13 @@ final class Napisy {
         if (normy.isEmpty() || PODPIS.matcher(tekst).find() || juzBylo(normy, t)) return;
         int ile = 0;
         for (int k = Math.min(n.size(), koncowka.size()); k > 0 && ile == 0; k--) {
+            // Tylko dopisywany napis: cała poprzednia linijka albo długi kawałek. Samo "to" na styku to przypadek
+            if (!(t - ostatniaKiedy < 1.5 && k >= ostatnia) && (k < 3 || String.join("", n.subList(0, k)).length() < 10)) continue;
             List<String> a = koncowka.subList(koncowka.size() - k, koncowka.size()), b = n.subList(0, k);
             if (podobne(a.get(k - 1), b.get(k - 1)) > .7 && podobne(String.join(" ", a), String.join(" ", b)) > .9) ile = k;
         }
         koncowka.addAll(n.subList(ile, n.size()));
+        ostatnia = ile > 0 && t - ostatniaKiedy < 1.5 ? ostatnia + n.size() - ile : n.size();
         while (koncowka.size() > 40) koncowka.remove(0);
         powiedziane.removeIf(p -> t - p.kiedy > 12);
         powiedziane.add(new Powiedziana(normy, t));
@@ -373,7 +378,10 @@ final class Napisy {
         String nowy = String.join(" ", bezStalych(linie, t));
         boolean ten = !nowy.isEmpty() && !tekst.isEmpty() && (tenSam(nowy, k, t) || t - ksztaltKiedy < 1.2 && wariant(slowa(tekst), slowa(nowy)));
         if (!nowy.isEmpty()) {
-            if (!ten) ksztalt = k;
+            if (!ten) {
+                ksztalt = k;
+                if (gotowe) ostatniaKiedy = ksztaltKiedy;
+            }
             ksztaltKiedy = t;
         }
         if (ten) {

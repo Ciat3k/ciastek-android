@@ -2,9 +2,11 @@ package pl.ciastek;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -13,7 +15,7 @@ import java.util.regex.Pattern;
 /** Poprawia słowa źle odczytane z ekranu: "Rozwalteś" to "Rozwaliłeś". Rusza tylko te, których po polsku nie ma. Te same zasady co w lektor.py. */
 final class Slownik {
     private static final String[] PODOBNE = {"iltjłfí", "oceaęóąćdhb", "rpnmvuńk", "gqyj", "zsżźś"};
-    private static final Set<String> KONCOWKI = new HashSet<>(Arrays.asList("by byś my mi nie ci ją na go mu ty bym byście aby ta to te li ny wy ne ach a i u o w z".split(" ")));
+    private static final Set<String> KONCOWKI = new HashSet<>(Arrays.asList("by byś my mi nie ci ją na go mu ty bym byście aby ta to te li ny wy ne ach cie cię a i u o w z".split(" ")));
     private static final String OBCE = "âîêôûëïșțöäüšžčđỷýÂÎÊÔÛËÏȘȚÖÄÜŠŽČÝ", ZA_OBCE = "aieoueistóąuśżćdyyAIEOUEISTÓĄUŚŻĆY";
 
     private final Map<String, Integer> miejsce = new HashMap<>(300_000);
@@ -52,9 +54,9 @@ final class Slownik {
     /** To słowo albo takie samo z brakującymi ogonkami. Ogonka, który widać, nigdy nie zdejmuje. */
     private String ogonki(String s) {
         String lepsze = zOgonkami.get(bez(s));
-        for (int i = 0; lepsze != null && i < s.length(); i++) if (s.charAt(i) != lepsze.charAt(i) && s.charAt(i) > 127) lepsze = null;
+        for (int i = 0; lepsze != null && i < s.length(); i++) if (s.charAt(i) != lepsze.charAt(i) && s.charAt(i) > 127 && !("źż".indexOf(s.charAt(i)) >= 0 && "źż".indexOf(lepsze.charAt(i)) >= 0)) lepsze = null;
         if (!miejsce.containsKey(s)) return lepsze;
-        return lepsze != null && s.length() > 2 && (nr(lepsze) + 1) * 30L < nr(s) ? lepsze : s;      // "byly" też bywa w napisach, ale "były" dużo częściej
+        return lepsze != null && s.length() > 2 && (nr(lepsze) + 1) * 20L < nr(s) ? lepsze : s;      // "byly" też bywa w napisach, ale "były" dużo częściej
     }
 
     private String czesc(String s, boolean ostro) {
@@ -62,7 +64,35 @@ final class Slownik {
         if (w == null) return null;
         int m = nr(w);
         if (w.length() == 1) return "iwzoau".contains(w) && !ostro ? w : null;
-        return m < (w.length() < 4 ? ostro ? 150 : 400 : w.length() == 4 ? 3000 : 25_000) ? w : null;
+        return m < (w.length() < 4 ? ostro ? 150 : w.endsWith("ć") ? 3000 : 400 : w.length() == 4 ? 3000 : 60_000) ? w : null;
+    }
+
+    /** Zwykłe polskie słowo, a nie rzadkie ani nazwisko. */
+    boolean zwykle(String s) { return nr(s) < 2500; }
+
+    /** "ł" najczęściej wychodzi jako "t" albo "l", także kilka razy w jednym słowie. */
+    private String zEl(String s) {
+        List<Integer> gdzie = new ArrayList<>();
+        for (int i = 0; i < s.length() && gdzie.size() < 5; i++) if ("tlf".indexOf(s.charAt(i)) >= 0) gdzie.add(i);
+        String naj = null;
+        for (int maska = 1; maska < 1 << gdzie.size(); maska++) {
+            StringBuilder w = new StringBuilder(s);
+            for (int b = 0; b < gdzie.size(); b++) if ((maska >> b & 1) == 1) w.setCharAt(gdzie.get(b), 'ł');
+            naj = lepsze(naj, w.toString());
+        }
+        for (int i : gdzie) if (s.charAt(i) == 't') naj = lepsze(naj, s.substring(0, i) + "łt" + s.substring(i + 1));
+        return naj;
+    }
+
+    private String lepsze(String naj, String w) {
+        String o = ogonki(w);
+        return o != null && nr(o) < (naj == null ? 250_000 : nr(naj)) ? o : naj;
+    }
+
+    private static final Map<String, String> SKLEJONE = new HashMap<>();
+    static {
+        for (String s : "aty=a ty;aco=a co;onim=o nim;oniej=o niej;znim=z nim;znimi=z nimi;znią=z nią;wnim=w nim;wgrę=w grę;wogóle=w ogóle;ijestem=i jestem;toma=to ma;tonie=to nie;ito=i to;ico=i co;ajak=a jak;ale=ale;lle=ile;iest=jest;cheę=chcę;choę=chcę;sip=się;sle=się;sięo=się;lo=i o;sięe=się;coš=coś".split(";"))
+            SKLEJONE.put(s.substring(0, s.indexOf('=')), s.substring(s.indexOf('=') + 1));
     }
 
     private String jednaLitera(String s) {
@@ -83,13 +113,14 @@ final class Slownik {
 
     /** Poprawione małe słowo albo null, gdy nie wiadomo, co to jest. */
     String slowo(String s) {
-        String w = ogonki(s);
-        if (w != null) return w;
+        String w = ogonki(s), l = s.length() > 2 ? zEl(s) : null;
+        if (w != null) return l != null && (nr(l) + 1) * 100L < nr(w) ? l : w;
+        if (l != null) return l;
         String naj = null;
         int ile = Integer.MAX_VALUE;
         for (int i = 1; i < s.length(); i++) {
             String a = czesc(s.substring(0, i), false), b = czesc(s.substring(i), false);
-            if (a == null || b == null || KONCOWKI.contains(b) || a.length() + b.length() < 4 || Math.max(a.length(), b.length()) < 3 && Math.min(a.length(), b.length()) < 2) continue;
+            if (a == null || b == null || KONCOWKI.contains(b) && !(a.endsWith("ć") && b.matches("mu|go|ją|mi|ci")) || a.length() + b.length() < 4 || Math.max(a.length(), b.length()) < 3 && Math.min(a.length(), b.length()) < 2) continue;
             int n = nr(a) + nr(b) + (Math.min(a.length(), b.length()) == 1 ? 300 : 0);
             if (n < ile) {
                 ile = n;
@@ -136,7 +167,9 @@ final class Slownik {
                     boolean duza = Character.isUpperCase(r.charAt(0));
                     String male = r.toLowerCase(Tekst.PL);
                     if (!duza || poczatek) {         // w środku zdania duża litera to imię
-                        String w = male.equals("aty") ? "a ty" : male.equals("aco") ? "a co" : slowo(male);
+                        boolean tonie = male.equals("tonie") && !poczatek;       // "statek tonie" jest dobrze
+                        String w = SKLEJONE.containsKey(male) && !tonie ? SKLEJONE.get(male) : slowo(male);
+                        if (w != null && !zna(male) && !w.replace(" ", "").equals(male) && zEl(male) == null && !bez(w).equals(bez(male))) znane[0] = false;      // zgadnięte, więc lepiej spojrzeć drugi raz
                         if (w == null) znane[0] = false;
                         else r = duza ? w.substring(0, 1).toUpperCase(Tekst.PL) + w.substring(1) : w;
                     }
