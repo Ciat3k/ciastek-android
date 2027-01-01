@@ -300,6 +300,44 @@ wynik = sprzatanie.usun(znalezione["pobrane"] + znalezione["duplikaty"])
 print("kosz:", przed, "->", sprzatanie.kosz(), "wynik", wynik)
 assert wynik[1] and not wynik[2] and sprzatanie.kosz()[1] >= przed[1] + 3 and os.path.exists(os.path.join(pobrane, "film.mp4")) and not os.path.exists(os.path.join(pobrane, "film (1).mp4"))
 assert sprzatanie.oproznij_kosz() and sprzatanie.kosz()[1] == 0
+import pluginy  # noqa: E402
+start = time.time()
+pluginy.pobierz_narzedzia(lambda t: None)
+assert pluginy.narzedzia_sa()
+print(f"plugin, narzedzia: {time.time() - start:.0f} s, {sum(f.stat().st_size for f in pluginy.NARZEDZIA.rglob('*') if f.is_file()) // 2 ** 20} MB")
+KOD = """package pl.ciastek.proba;
+import org.bukkit.Material;
+import org.bukkit.command.*;
+import org.bukkit.entity.*;
+import org.bukkit.event.*;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
+public class Proba extends JavaPlugin implements Listener {
+    @Override public void onEnable() { saveDefaultConfig(); getServer().getPluginManager().registerEvents(this, this); getCommand("proba").setExecutor(this); }
+    @Override public boolean onCommand(CommandSender s, Command c, String l, String[] a) { s.sendMessage("Zażółć gęślą jaźń"); return true; }
+    @EventHandler public void smierc(EntityDeathEvent e) { if (e.getEntity() instanceof Zombie) e.getDrops().add(new ItemStack(Material.DIAMOND, getConfig().getInt("ile"))); }
+}"""
+odp = {"nazwa": "Próba", "opis": "Test: \"cudzysłów\"", "klasa": "pl.ciastek.proba.Proba", "pliki": [{"nazwa": "Proba.java", "kod": KOD}], "komendy": {"proba": {"opis": "a: b"}}, "uprawnienia": {"proba.x": {"kto": "op"}}, "config": "ile: 1", "jak": "x"}
+import zipfile  # noqa: E402
+baza = Path(tempfile.mkdtemp()) / "Zażółć folder"
+najnowsza = max(pluginy.wersje("Paper"), key=pluginy.krotka)
+print("plugin, wersje:", sorted(pluginy.wersje("Paper"), key=pluginy.krotka)[-8:], sorted(pluginy.wersje("Spigot"), key=pluginy.krotka)[-6:])
+for silnik, wersja in (("Paper", najnowsza), ("Paper", "1.21.4"), ("Purpur", "1.20.1"), ("Paper", "1.16.5"), ("Spigot", "1.8.8"), ("Spigot", "1.21.4"), ("Spigot", max(pluginy.wersje("Spigot"), key=pluginy.krotka))):
+    p = pluginy.rozbierz(json.dumps(odp))
+    folder = baza / (silnik + wersja)
+    folder.mkdir(parents=True)
+    start = time.time()
+    api = pluginy.zapisz_projekt(folder, p, "1.0", silnik, wersja)
+    jar, bledy = pluginy.zbuduj(folder, p)
+    print(f"plugin {silnik} {wersja} (api {api}): {jar and jar.name} {time.time() - start:.0f} s", bledy[:300])
+    assert jar
+print("plugin.yml:", zipfile.ZipFile(jar).read("plugin.yml").decode().replace("\n", " | "))
+p = pluginy.rozbierz(json.dumps(odp | {"pliki": [{"nazwa": "Proba.java", "kod": KOD.replace("Material.DIAMOND", "Material.NIE_MA")}]}))
+pluginy.zapisz_projekt(folder, p, "1.0", silnik, wersja)
+jar, bledy = pluginy.zbuduj(folder, p)
+print("plugin z bledem:", jar, bledy.replace("\n", " | "))
+assert not jar and "NIE_MA" in bledy
 import laczenie  # noqa: E402
 import socket  # noqa: E402
 import struct  # noqa: E402

@@ -20,7 +20,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory pc/paczka | Out-Null
           Copy-Item -Recurse $env:pythonLocation pc/paczka/python
-          Copy-Item pc/jarvis.py, pc/ciastek.py, pc/dodatki.py, pc/zycie.py, pc/widzety.py, pc/laczenie.py, pc/aktualizuj.py, pc/nauka.py, pc/sprzatanie.py, pc/motyw.py, pc/okna.py, pc/motyw_dane.txt, pc/wymagania.txt pc/paczka
+          Copy-Item pc/jarvis.py, pc/ciastek.py, pc/dodatki.py, pc/zycie.py, pc/widzety.py, pc/laczenie.py, pc/aktualizuj.py, pc/nauka.py, pc/sprzatanie.py, pc/pluginy.py, pc/motyw.py, pc/okna.py, pc/motyw_dane.txt, pc/wymagania.txt pc/paczka
           $py = "pc/paczka/python/python.exe"
           & $py -m pip install --no-cache-dir --no-warn-script-location -r pc/wymagania.txt
           if ($LASTEXITCODE) { exit 1 }
@@ -44,7 +44,7 @@ jobs:
           & $iscc "/DWersja=$w" pc/ciastek.iss
           if ($LASTEXITCODE) { exit 1 }
           Add-Content $env:GITHUB_ENV "WERSJA=$w"
-          Compress-Archive -Path pc/jarvis.py, pc/ciastek.py, pc/dodatki.py, pc/zycie.py, pc/widzety.py, pc/laczenie.py, pc/aktualizuj.py, pc/nauka.py, pc/sprzatanie.py, pc/motyw.py, pc/okna.py, pc/motyw_dane.txt, pc/wymagania.txt -DestinationPath wynik/Ciastek-PC.zip
+          Compress-Archive -Path pc/jarvis.py, pc/ciastek.py, pc/dodatki.py, pc/zycie.py, pc/widzety.py, pc/laczenie.py, pc/aktualizuj.py, pc/nauka.py, pc/sprzatanie.py, pc/pluginy.py, pc/motyw.py, pc/okna.py, pc/motyw_dane.txt, pc/wymagania.txt -DestinationPath wynik/Ciastek-PC.zip
       - name: Zainstaluj na probe
         run: |
           Start-Process wynik/Ciastek-instalator.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
