@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 39 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 40 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -5710,7 +5710,7 @@ def komendy_nowe(k, oryginal):
         return NIE_ZNAM
     if re.fullmatch(r"(?:(?:włącz|uruchom|zrób|daj|zacznij|odpal) )?(?:mi )?(?:tryb )?lektor(?:a|em)?(?: do (?:filmu|serialu))?|(?:bądź|zostań|rób|będziesz)(?: mi| moim| dla mnie)? (?:za )?(?:moim )?lektor(?:em|a)|czytaj (?:mi )?(?:na głos )?(?:te )?napisy(?: na głos| z filmu)?", k):
         return wlacz_lektora() if lektor else NIE_ZNAM
-    if re.fullmatch(r"(?:wyłącz|zakończ|skończ|zatrzymaj|koniec|stop)(?: tego| tryb)? lektor\w*|(?:przestań|skończ|nie) (?:już )?(?:czytać|czytaj) (?:tych |te )?napis\w*", k):
+    if re.fullmatch(r"(?:wyłączy?|zakończ|skończ|zatrzymaj|koniec|stop)(?: tego| tryb)? lektor\w*|(?:przestań|skończ|nie) (?:już )?(?:czytać|czytaj) (?:tych |te )?napis\w*", k):
         if not _lektor:
             return "Lektor jest wyłączony"
         ktory = _lektor
@@ -6590,7 +6590,7 @@ def pewna_komenda(slysze):
 def to_nie_do_mnie(slysze):
     """Spal i obudzilo go zdanie, w ktorym AI wcale nie slyszy imienia, np. dzwiek z filmu."""
     global _falszywy_alarm
-    if _ze_snu and slysze and not re.search(r"[ck]?[cs]i?[aą]st|cookie|czast", slysze.lower()):
+    if _ze_snu and slysze and not re.search(r"[ck]?[cs]i?[aą]st|cookie|czast", slysze.lower()) and not pewna_komenda(slysze):    # AI czasem pomija imie
         _falszywy_alarm = True
     return _falszywy_alarm and _ze_snu
 

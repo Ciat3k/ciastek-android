@@ -376,6 +376,31 @@ time.sleep(1)
 print("lektor:", tlumaczone, czytane, koniec_l, "| przyciszanie dziala:", l.przyciszanie.dziala)
 assert [x.split()[0] for x in tlumaczone] == ["Where", "I", "He"] and len(czytane) >= 2
 film.kill()
+probka_mp3 = lektor.nagraj(lektor.PROBKA, "brian", os.path.join(tempfile.mkdtemp(), "y.mp3"))
+
+
+def w_watku(tryb):
+    def f():
+        print(f"lektor, watek COM {tryb}:", hex(ctypes.windll.ole32.CoInitializeEx(None, tryb) & 0xffffffff), end=" ")
+        try:
+            import pycaw.pycaw  # noqa: F401
+            lektor._sesje()
+            print("pycaw ok", end=" ")
+        except Exception as blad:
+            print("pycaw", repr(blad)[:90], end=" ")
+        try:
+            lektor._graj_mci(probka_mp3, lambda: False)
+            print("mp3 ok")
+        except OSError as blad:
+            print(blad)
+    import threading
+    w = threading.Thread(target=f)
+    w.start()
+    w.join(30)
+
+
+w_watku(0)
+w_watku(2)
 try:
     lektor.graj(lektor.nagraj(lektor.PROBKA, "brian", os.path.join(tempfile.mkdtemp(), "x.mp3")), lambda: False)
     print("lektor, odtwarzanie: ok")

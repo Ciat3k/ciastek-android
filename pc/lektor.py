@@ -8,6 +8,8 @@ import json
 import os
 import queue
 import re
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -189,19 +191,42 @@ def nagraj(tekst, glos, plik, szybciej=0):
     raise RuntimeError("głos lektora nie działa")
 
 
-def graj(plik, stop):
+def _graj_mci(plik, stop):
     mci = ctypes.windll.winmm.mciSendStringW
     stan = ctypes.create_unicode_buffer(32)
     mci("close lektor", None, 0, None)
-    if mci(f'open "{plik}" type mpegvideo alias lektor', None, 0, None):
-        raise OSError("nie mogę odtworzyć dźwięku")
-    mci("play lektor", None, 0, None)
+    kod = mci(f'open "{plik}" type mpegvideo alias lektor', None, 0, None) or mci("play lektor", None, 0, None)
+    if kod:
+        mci("close lektor", None, 0, None)
+        raise OSError(f"odtwarzacz MP3, kod {kod}")
     while not stop():
         mci("status lektor mode", stan, 32, None)
         if stan.value != "playing":
             break
         time.sleep(.03)
     mci("close lektor", None, 0, None)
+
+
+_osobno = False
+
+
+def graj(plik, stop):
+    """Odtwarza w tym watku, a gdy Windows odmowi, w osobnym programie, tak jak zwykly glos Ciastka."""
+    global _osobno
+    if not _osobno:
+        try:
+            return _graj_mci(plik, stop)
+        except OSError as blad:
+            print(f"(lektor: {blad}, próbuję osobnym programem)")
+            _osobno = True
+    p = subprocess.Popen([sys.executable, str(FOLDER / "lektor.py"), "--graj", str(plik)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    while p.poll() is None:
+        if stop():
+            p.kill()
+            return
+        time.sleep(.03)
+    if p.returncode:
+        raise OSError("nie mogę odtworzyć głosu")
 
 
 class Lektor:
@@ -288,8 +313,8 @@ class Lektor:
     def _mow(self):
         ctypes_com = getattr(ctypes, "windll", None)
         if ctypes_com:
-            ctypes_com.ole32.CoInitializeEx(None, 0)
-        cisza_od = 0
+            ctypes_com.ole32.CoInitializeEx(None, 2)        # odtwarzacz MP3 i pycaw dzialaja tylko w trybie jednowatkowym
+        cisza_od = zle = 0
         try:
             while not self.koniec.is_set():
                 try:
@@ -302,10 +327,27 @@ class Lektor:
                 if time.time() - kiedy > self.STARE + 6:
                     continue
                 self.przyciszanie.ciszej()
-                self.graj(plik, self.koniec.is_set)
-                self.ile += 1
+                try:
+                    self.graj(plik, self.koniec.is_set)
+                    self.ile, zle = self.ile + 1, 0
+                except OSError as blad:
+                    zle += 1
+                    print("(lektor:", repr(blad)[:150] + ")")
+                    if zle >= 3:            # jedno nieudane zdanie nie konczy filmu
+                        self.powod = "Nie mogę odtworzyć głosu lektora, więc go wyłączam. Powiedz: przygotuj log"
+                        return
                 cisza_od = time.time()
+        except Exception as blad:
+            print("(lektor:", repr(blad)[:250] + ")")
+            self.powod = "Lektor przestał działać. Powiedz: przygotuj log"
         finally:
             self.przyciszanie.glosniej()
             self.koniec.set()
             self.po_koncu(self.powod)
+
+
+if __name__ == "__main__" and "--graj" in sys.argv:
+    try:
+        _graj_mci(sys.argv[-1], lambda: False)
+    except OSError:
+        sys.exit(1)
