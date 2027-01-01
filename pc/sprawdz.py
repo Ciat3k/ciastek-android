@@ -319,7 +319,7 @@ print("kopia:", k1, kopia.znajdz()[:2], "| wczytane", kopia.wczytaj(k1, Path(tem
 print("log:", jarvis.przygotuj_log()[:60], (FOLDER / "do_wyslania" / "ciastek-log.txt").read_text(encoding="utf-8-sig")[:120])
 print("glosnosc:", jarvis.glosnosc_teraz())
 w = subprocess.run([sys.executable, "-m", "pip", "download", "--no-deps", "--only-binary=:all:", "--python-version", "3.14", "-d", tempfile.mkdtemp(), "winrt-Windows.Media.Ocr", "winrt-Windows.Graphics.Imaging",
-                    "winrt-Windows.Globalization", "soundcard"], capture_output=True, text=True)
+                    "winrt-Windows.Globalization", "soundcard", "pycaw", "psutil"], capture_output=True, text=True)
 print("dodatki dla Pythona 3.14:", w.returncode, w.stderr[-300:])
 okno = subprocess.Popen([sys.executable, "-c", "import tkinter as t; o=t.Tk(); o.title('Kurs testowy'); o.geometry('900x420+60+200'); o.configure(bg='white'); "
                          "t.Label(o,text='You have to find the golden key\\nbefore the door closes forever',font=('Segoe UI',26),bg='white').pack(pady=60); "
@@ -330,7 +330,7 @@ start = time.time()
 linie = tlumacz.sklej(tlumacz.czytaj(kurs.zdjecie(uch)))
 print(f"ocr: {time.time() - start:.2f} s", linie, [t for t in linie if tlumacz.obce(t)])
 assert any("golden key" in t and "before" in t and tlumacz.obce(t) for t in linie)
-jarvis._pokaz_tlumacza()
+jarvis._tlumacz_okno = subprocess.Popen([sys.executable, str(FOLDER / "tlumacz.py"), "--okno", "--widoczne"])
 tlumacz.pokaz(["Musisz znaleźć złoty klucz, zanim drzwi zamkną się na zawsze"], 60)
 time.sleep(5)
 assert jarvis._tlumacz_okno.poll() is None
@@ -347,21 +347,40 @@ m = o.gotowe.get(timeout=10)
 print("kurs: zdjec", len(m[0]), "dzwiek", len(m[1]), "blad dzwieku:", o.bez_dzwieku)
 assert m[0]
 okno.kill()
-import asyncio  # noqa: E402
-import edge_tts  # noqa: E402
-ZDANIA = "Był chłodny, jesienny wieczór. Detektyw zamknął drzwi i spojrzał na miasto. Nie spodziewał się, że ta noc zmieni wszystko."
-for nazwa, glos, tempo, ton in (("1-Marek-lektor", "pl-PL-MarekNeural", "-6%", "-14Hz"), ("2-Andrew", "en-US-AndrewMultilingualNeural", "+0%", "+0Hz"), ("3-Brian", "en-US-BrianMultilingualNeural", "+0%", "-4Hz"),
-                                ("4-Florian", "de-DE-FlorianMultilingualNeural", "+0%", "-4Hz"), ("5-Remy", "fr-FR-RemyMultilingualNeural", "+0%", "-4Hz"), ("6-Giuseppe", "it-IT-GiuseppeMultilingualNeural", "+0%", "-4Hz"),
-                                ("7-Ava", "en-US-AvaMultilingualNeural", "+0%", "+0Hz")):
-    plik = Path(tempfile.mkdtemp()) / "g.mp3"
-    try:
-        asyncio.run(edge_tts.Communicate(ZDANIA, glos, rate=tempo, pitch=ton).save(str(plik)))
-        k = base64.b64encode(plik.read_bytes()).decode()
-        print("glos", nazwa, len(k))
-        for i in range(0, len(k), 1800):
-            print(f"OBRAZ glos-{nazwa} {i:06} {k[i:i + 1800]}")
-    except Exception as blad:
-        print("glos", nazwa, repr(blad)[:200])
+import lektor  # noqa: E402
+import queue  # noqa: E402
+film = subprocess.Popen([sys.executable, "-c", """import tkinter as t
+o=t.Tk(); o.title('Film testowy'); o.geometry('960x540+20+60'); o.configure(bg='black')
+l=t.Label(o,text='',font=('Segoe UI',20),bg='black',fg='white'); l.place(relx=.5,rely=.85,anchor='center')
+t.Label(o,text='HD',font=('Segoe UI',10),bg='black',fg='white').place(x=900,y=500)
+k=['','Where are you going tonight?','','I have to find my brother\\nbefore the sun comes up','','He is waiting for us','']
+def n(i=0):
+    if i<len(k): l.configure(text=k[i]); o.after(2200 if k[i] else 1200,n,i+1)
+o.attributes('-topmost',True); o.after(6000,n); o.mainloop()"""])
+time.sleep(4)
+uch = next(h for h, t, _ in jarvis.lista_okien() if t == "Film testowy")
+czytane, tlumaczone, koniec_l = [], [], []
+
+
+def patrz():
+    o = kurs.zdjecie(uch)
+    return tlumacz.czytaj(o.crop((0, int(o.height * .55), o.width, o.height)), "pl"), o.width, o.height
+
+
+l = lektor.Lektor(patrz, lambda n, p: (tlumaczone.extend(n), ["Kwestia numer " + str(len(tlumaczone))] * len(n))[1], tlumacz.obce, lambda: "brian", koniec_l.append,
+                  graj=lambda plik, stop: czytane.append((time.time(), os.path.getsize(plik))))
+l.zacznij()
+time.sleep(18)
+l.koniec.set()
+time.sleep(1)
+print("lektor:", tlumaczone, czytane, koniec_l, "| przyciszanie dziala:", l.przyciszanie.dziala)
+assert [x.split()[0] for x in tlumaczone] == ["Where", "I", "He"] and len(czytane) >= 2
+film.kill()
+try:
+    lektor.graj(lektor.nagraj(lektor.PROBKA, "brian", os.path.join(tempfile.mkdtemp(), "x.mp3")), lambda: False)
+    print("lektor, odtwarzanie: ok")
+except OSError as blad:
+    print("lektor, odtwarzanie:", blad)
 import pluginy  # noqa: E402
 start = time.time()
 pluginy.pobierz_narzedzia(lambda t: None)

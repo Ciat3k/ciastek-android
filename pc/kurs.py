@@ -140,7 +140,9 @@ class Ogladanie:
 
     def _sluchaj(self):
         try:
-            ctypes.windll.ole32.CoInitializeEx(None, 0)
+            import sys
+            if "soundcard" in sys.modules:      # pierwszy import sam wlacza COM w swoim watku, a drugi raz by sie o to obrazil
+                ctypes.windll.ole32.CoInitializeEx(None, 0)
             import numpy as np
             import soundcard as sc
             with sc.get_microphone(id=str(sc.default_speaker().id), include_loopback=True).recorder(samplerate=PROBKOWANIE, channels=1) as mik:

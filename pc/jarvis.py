@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 37 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 38 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -7,7 +7,7 @@ Start:              py jarvis.py
 Test bez mikrofonu: py jarvis.py --tekst
 Ikonka i autostart: py jarvis.py --instaluj      (cofniecie: py jarvis.py --odinstaluj)
 
-Obok maja lezec ciastek.py, dodatki.py, zycie.py, widzety.py, laczenie.py, nauka.py, sprzatanie.py, pluginy.py, kopia.py, pomoc.py, kurs.py, tlumacz.py i aktualizuj.py.
+Obok maja lezec ciastek.py, dodatki.py, zycie.py, widzety.py, laczenie.py, nauka.py, sprzatanie.py, pluginy.py, kopia.py, pomoc.py, kurs.py, tlumacz.py, lektor.py i aktualizuj.py.
 
 AI jest opcjonalne, zwykle komendy dzialaja bez niego. Dwie mozliwosci:
 - Gemini (przez internet): zapisz klucz w pliku klucz.txt obok tego programu.
@@ -85,6 +85,7 @@ MOTYW = ""                  # wyglad Windowsa: "" (nie ruszaj), "auto" (zmienia 
 AKTUALIZACJE = True         # raz dziennie sprawdza nowa wersje na GitHubie, pobiera dopiero po Twoim "tak"
 LIMIT_GRANIA = 0            # po ilu minutach grania przypomnic o przerwie, 0 = nigdy
 KOPIA_CIASTKA = True                       # raz w tygodniu kopia ustawien, notatek i umiejetnosci
+LEKTOR_GLOS = "brian"                      # glos lektora do filmow
 PODPOWIADA = True                          # co dwa dni podpowiada jedna nowa rzecz
 PRZYPOMINA_SPRZATANIE = True                # raz w miesiacu mowi, ile uzbieralo sie smieci
 OSTRZEGA_DYSK = True        # mowi, gdy konczy sie miejsce na dysku
@@ -622,6 +623,7 @@ W_PANELU = {
     **{n: (lambda v: isinstance(v, bool)) for n in ("KARTA", "KARTA_MOWA", "KARTA_OBRAZKI", "KARTA_ROZMOWA", "KARTA_GRY", "KOPIE_PROJEKTOW", "ZAGADUJE_GLOSEM", "WIDZET_ZEGAR",
                                                       "WIDZET_MUZYKA", "WIDZET_LISTA", "WIDZET_KOMPUTER", "MOTYW_IKONY", "MOTYW_KURSOR", "MOTYW_OKNA", "MOTYW_RUCH", "OSTRZEGA_DYSK", "PRZYPOMINA_SPRZATANIE", "KOPIA_CIASTKA", "PODPOWIADA", "LACZENIE",
                                                       "POWIADOMIENIA_NA_TELEFON", "AKTUALIZACJE")},
+    "LEKTOR_GLOS": lambda v: v in ("brian", "florian", "remy", "giuseppe", "andrew", "ava", "marek"),
     "MOTYW": lambda v: v in ("", "auto", "zwykly", "swieta", "sylwester", "halloween", "urodziny"),
     "WIDZET_ROZMIAR": lambda v: isinstance(v, (int, float)) and 70 <= v <= 150,
     "ZAGADUJE": lambda v: v in ("wcale", "rzadko", "czesciej"), "LIMIT_GRANIA": lambda v: isinstance(v, (int, float)) and 0 <= v <= 600,
@@ -1157,6 +1159,10 @@ try:
     import tlumacz
 except ImportError:
     tlumacz = None
+try:
+    import lektor
+except ImportError:
+    lektor = None
 WIEDZA = FOLDER / "wiedza.json"             # notatki z poradnikow
 ZYCIE, CZAS_GIER, PARA = FOLDER / "zycie.json", FOLDER / "czas_gier.json", FOLDER / "para.json"
 _zycie, _zyje_do, _gra, most, _parowanie, _widzety = None, 0, None, None, None, None
@@ -4999,6 +5005,7 @@ UMIEJETNOSCI = [
     (r"kopi", "Kopie projektów z Blendera i Roblox Studio robię sam. Powiedz: zrób kopię projektów albo: pokaż kopie. Kopię moich ustawień i notatek zrobi: zrób swoją kopię."),
     (r"obraz|rys|graf", "Powiedz na przykład: narysuj smoka jedzącego pizzę. Potem możesz dodać: zrób to samo, ale w nocy."),
     (r"tryb", "Powiedz: tryb nagrywanie, tryb granie, tryb nauka albo tryb film. Za pierwszym razem zapytam o programy i głośność. Kończy: koniec trybu."),
+    (r"lektor", "Włącz film z napisami i powiedz: lektor. Przeczytam je na głos, a obce najpierw przetłumaczę. Głos zmienia: zmień lektora."),
     (r"napis|angielsk|obc\w+ język|tłumacz", "Powiedz: tłumacz na żywo, a na górze ekranu będą polskie napisy. Jednorazowo: przetłumacz ekran albo przetłumacz schowek."),
     (r"zepsu|błęd|log\b|napraw", "Zapytaj: co się zepsuło. Gdy trzeba pomocy, powiedz: przygotuj log."),
     (r"plugin|wtyczk|serwer", "Powiedz: zrób plugin, i co ma robić. Zapytam o silnik i wersję Minecrafta, napiszę kod i zbuduję plik jar na serwer."),
@@ -5624,10 +5631,96 @@ def _ucz_sie_z_kursu(nr, k, tytul):
     wiadomosci.put(f"Nauczyłem się: {n['temat']}. Mam {nauka.odmien(len(n['zasady']), 'wskazówkę', 'wskazówki', 'wskazówek')}." + uwaga + (f" Części nie zapisałem: {powod}" if powod else ""))
 
 
+# --- lektor ---
+
+_lektor, _lektor_przed = None, None
+
+
+def wlacz_lektora():
+    """Czyta na glos napisy z okna z filmem. W tym czasie Ciastek jest cicho i reaguje tylko na imie."""
+    global _lektor, _lektor_przed, _tryb_cichy, TRYB
+    if _lektor:
+        return "Lektor już działa"
+    okno = ctypes.windll.user32.GetForegroundWindow()
+    if not any(h == okno and klasa not in ("Progman", "WorkerW", "Shell_TrayWnd", "TkTopLevel") for h, _, klasa in lista_okien()):
+        return "Kliknij najpierw okno z filmem i powiedz jeszcze raz: lektor"
+
+    def patrz():
+        if ctypes.windll.user32.GetForegroundWindow() != okno:
+            return None
+        obraz = kursy.zdjecie(okno)
+        szer, wys = obraz.size
+        if szer < 300 or wys < 200:
+            return None
+        wycinek = obraz.crop((0, int(wys * .55), szer, wys))
+        return tlumacz.czytaj(wycinek, "pl"), szer, wys
+
+    def przetlumacz(nowe, poprzednie):
+        tresc = json.dumps({"poprzednie": poprzednie, "nowe": nowe}, ensure_ascii=False)
+        for _ in range(2):
+            try:
+                wynik = tlumacz.rozbierz(pytaj_gemini([("user", tresc)], instrukcja=lektor.PROSBA, modele=MODELE_GEMINI, czas=12), range(len(nowe)))
+                return [wynik.get(i, "") for i in range(len(nowe))]
+            except Przerwane:
+                continue
+        return []
+    _lektor_przed = (TRYB, _tryb_cichy)
+    nowy = lektor.Lektor(patrz, przetlumacz, tlumacz.obce, lambda: LEKTOR_GLOS, lambda powod: _po_lektorze(nowy, powod))
+    _lektor = nowy
+    powiedz("Włączam lektora. Włącz w filmie napisy, najlepiej polskie, a ja będę je czytał. Żeby skończyć, powiedz: Ciastek, wyłącz lektora")
+    TRYB, _tryb_cichy = "slowo", True
+    oczy.zamknij()
+    postac("zniknij")
+    nowy.zacznij()
+    return ""
+
+
+def _po_lektorze(ktory, powod):
+    global _lektor, _tryb_cichy, TRYB
+    if _lektor is not ktory:
+        return
+    _lektor = None
+    TRYB, _tryb_cichy = _lektor_przed
+    postac("wroc")
+    print(f"(lektor: przeczytane kwestie: {ktory.ile})")
+    if powod:
+        wiadomosci.put(powod)
+
+
+def zmien_lektora(nazwa=""):
+    """Nastepny glos albo podany. Od razu mowi nim probke."""
+    global LEKTOR_GLOS
+    glosy = list(lektor.GLOSY)
+    LEKTOR_GLOS = nazwa or glosy[(glosy.index(LEKTOR_GLOS) + 1) % len(glosy)]
+    zapisz_ustawienie("LEKTOR_GLOS", LEKTOR_GLOS)
+    if _lektor:
+        return f"Lektor: {lektor.NAZWY[LEKTOR_GLOS]}"
+    try:
+        plik = w_tle(lektor.nagraj, f"Nazywam się {lektor.NAZWY[LEKTOR_GLOS].split()[0].rstrip(',')}. {lektor.PROBKA}", LEKTOR_GLOS, os.path.join(TEMP, "ciastek_lektor.mp3"))
+        odtworz_mp3(plik)
+    except (OSError, RuntimeError, ImportError) as blad:
+        print("(lektor:", repr(blad)[:200] + ")")
+        return "Nie udało się odtworzyć próbki"
+    return "Może być? Jeśli nie, powiedz: zmień lektora"
+
+
 def komendy_nowe(k, oryginal):
     global _tlumacz_nr, czeka_na
     if not (pomoc and kopia and kursy and tlumacz and nauka):
         return NIE_ZNAM
+    if re.fullmatch(r"(?:(?:włącz|uruchom|zrób|daj|zacznij|odpal) )?(?:mi )?(?:tryb )?lektor(?:a|em)?(?: do (?:filmu|serialu))?|(?:bądź|zostań|rób|będziesz)(?: mi| moim| dla mnie)? (?:za )?(?:moim )?lektor(?:em|a)|czytaj (?:mi )?(?:na głos )?(?:te )?napisy(?: na głos| z filmu)?", k):
+        return wlacz_lektora() if lektor else NIE_ZNAM
+    if re.fullmatch(r"(?:wyłącz|zakończ|skończ|zatrzymaj|koniec|stop)(?: tego| tryb)? lektor\w*|(?:przestań|skończ|nie) (?:już )?(?:czytać|czytaj) (?:tych |te )?napis\w*", k):
+        if not _lektor:
+            return "Lektor jest wyłączony"
+        ktory = _lektor
+        ktory.koniec.set()
+        _po_lektorze(ktory, "")
+        return "Lektor wyłączony"
+    m = re.fullmatch(r"(?:zmień|inny|następny|pokaż|przełącz) (?:głos )?(?:głosy )?lektor\w*(?: na (\w+))?|inny głos lektora", k)
+    if m and lektor:
+        chce = m.group(1)
+        return zmien_lektora(max(lektor.GLOSY, key=lambda g: podobienstwo(chce, g)) if chce else "")
     if re.fullmatch(r"(?:zrób|zapisz) (?:mi )?(?:swoją|twoją|własną|kopię siebie|kopię ciastka|kopię swoich (?:danych|ustawień))(?: kopię)?(?: zapasową)?(?: na (?:pendrive\w*|pendrajw\w*|dysk))?", k):
         postac("mysl")
         gdzie = None
@@ -6015,7 +6108,7 @@ zadanie OPIS CELU (gdy trzeba kilku kroków na ekranie, np. zadanie włącz na Y
 do grania; opis pełny, własnymi słowami użytkownika)
 rozwiąż problem TREŚĆ (gdy prosi, żeby dobrze pomyśleć, albo zadanie jest wieloetapowe: matematyka, logika, planowanie,
 błąd w kodzie; podaj pełną treść) | ucz się z tego (gdy chce, żebyś nauczył się z otwartego filmu, poradnika albo strony) |
-czego się nauczyłeś z poradników | tłumacz na żywo (polskie napisy do gry albo filmu) |
+czego się nauczyłeś z poradników | lektor (czyta na głos napisy z filmu) | wyłącz lektora | zmień lektora | tłumacz na żywo (polskie napisy do gry albo filmu) |
 przetłumacz ekran | tryb nagrywanie | tryb granie | tryb nauka | tryb film | koniec trybu | co się zepsuło | samouczek | zrób swoją kopię | wczytaj kopię |
 oglądaj ze mną (uczy się z kursu spoza YouTube) | zrób plugin OPIS (plugin na serwer Minecraft, buduje plik jar; przepisz cały opis razem z silnikiem i wersją, jeśli padły) |
 popraw plugin CO (zmienia ostatni plugin) | posprzątaj komputer (pokazuje listę niepotrzebnych plików, usuwa dopiero użytkownik) | narysuj OPIS (tworzy obrazek) | zrób to samo, ale ZMIANA (poprawia ostatni obrazek) |
@@ -7658,6 +7751,8 @@ if __name__ == "__main__":
     if "--instaluj" in sys.argv or "--odinstaluj" in sys.argv:
         print(zainstaluj() if "--instaluj" in sys.argv else odinstaluj())
         sys.exit()
+    if lektor and lektor.PRZED.exists():
+        lektor.napraw_glosnosc()
     if "--kopia" in sys.argv:
         ile = sys.argv[sys.argv.index("--kopia") + 1]
         wiadomosci.put("Wróciłem z kopii! Mam znowu swoje notatki, umiejętności i ustawienia" if ile != "0" else "Nie udało się wczytać kopii, więc nic nie zmieniłem")

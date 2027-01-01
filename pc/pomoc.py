@@ -94,6 +94,7 @@ LEKCJE = [
 PODPOWIEDZI = [
     ("nauka", r"ucz się z|notatki z", "gdy oglądasz poradnik, powiedz: ucz się z tego, a zrobię notatki"),
     ("tlumacz", r"tłumacz", "powiedz: tłumacz na żywo, a będę pokazywał polskie napisy do tego, co widać na ekranie"),
+    ("lektor", r"lektor", "oglądasz film z napisami? Powiedz: lektor, a będę je czytał na głos"),
     ("tryby", r"tryb (?:nagr|gran|nauk|film)", "powiedz: tryb nagrywanie, a włączę Twoje programy i będę cicho"),
     ("sprzatanie", r"posprząt|sprząt", "powiedz: posprzątaj komputer, a pokażę, co można usunąć"),
     ("film", r"co to za (?:film|serial)", "gdy leci fragment filmu, zapytaj: co to za film"),

@@ -18,7 +18,7 @@ Popraw oczywiste błędy odczytu. Tłumacz naturalnie i krótko, a nazwy własne
 Odpowiedz TYLKO obiektem JSON: {"t": ["tłumaczenie 1", "tłumaczenie 2"]}, tyle samo pozycji i w tej samej kolejności."""
 
 
-def czytaj(obraz):
+def czytaj(obraz, jezyk="en-US"):
     """OCR wbudowany w Windowsa: [(tekst, x, y, wysokosc, szerokosc)]."""
     import asyncio
     from winrt.windows.globalization import Language
@@ -33,8 +33,8 @@ def czytaj(obraz):
     pisarz = DataWriter()
     pisarz.write_bytes(obraz.tobytes())
     bitmapa = SoftwareBitmap.create_copy_from_buffer(pisarz.detach_buffer(), BitmapPixelFormat.RGBA8, obraz.width, obraz.height)
-    angielski = Language("en-US")
-    silnik = OcrEngine.try_create_from_language(angielski) if OcrEngine.is_language_supported(angielski) else OcrEngine.try_create_from_user_profile_languages()
+    chciany = Language(jezyk)
+    silnik = OcrEngine.try_create_from_language(chciany) if OcrEngine.is_language_supported(chciany) else OcrEngine.try_create_from_user_profile_languages()
     if silnik is None:
         raise RuntimeError("Windows nie ma czytania tekstu z obrazu")
 
@@ -142,7 +142,8 @@ def okno():
     o.update_idletasks()
     u, h = ctypes.windll.user32, ctypes.windll.user32.GetParent(o.winfo_id()) or o.winfo_id()
     u.SetWindowLongW(h, -20, u.GetWindowLongW(h, -20) | 0x20 | 0x80000 | 0x80 | 0x8000000)      # mysz przechodzi na wylot, nie zabiera klawiatury
-    u.SetWindowDisplayAffinity(h, 0x11)     # nie widac go na zdjeciach ekranu, wiec nie tlumaczy sam siebie
+    if "--widoczne" not in sys.argv:        # tylko do testow
+        u.SetWindowDisplayAffinity(h, 0x11)     # nie widac go na zdjeciach ekranu, wiec nie tlumaczy sam siebie
     o.withdraw()
     stan = {"linie": None}
 
