@@ -25,5 +25,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mv "wynik/Glosy lektora.mp3" Glosy-lektora.mp3
-          gh release create probki-lektora Glosy-lektora.mp3 --prerelease --title "Próbki głosów lektora" --notes "Siedem darmowych polskich głosów Piper." || gh release upload probki-lektora Glosy-lektora.mp3 --clobber
+          mv "wynik/Glosy lektora.mp3" Uczucia-lektora.mp3
+          gh release create probki-lektora Uczucia-lektora.mp3 --prerelease --title "Próbki głosów lektora" --notes "Siedem darmowych polskich głosów Piper." || gh release upload probki-lektora Uczucia-lektora.mp3 --clobber
