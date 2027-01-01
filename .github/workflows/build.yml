@@ -2,7 +2,7 @@ name: Zbuduj APK
 on:
   push:
     branches: [main]
-    paths-ignore: ["pc/**", ".github/workflows/pc.yml", "README.md"]
+    paths-ignore: ["pc/**", "probki/**", ".github/workflows/probki.yml", ".github/workflows/pc.yml", "README.md"]
   workflow_dispatch:
 permissions:
   contents: write

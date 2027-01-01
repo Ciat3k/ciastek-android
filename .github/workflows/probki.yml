@@ -1,0 +1,23 @@
+name: Probki glosow lektora
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/probki.yml", "probki/**"]
+permissions:
+  contents: read
+jobs:
+  probki:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "sherpa-onnx<2" soundfile
+      - run: python probki/probki.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probki
+          path: wynik
