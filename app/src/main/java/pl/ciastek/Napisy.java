@@ -198,13 +198,46 @@ final class Napisy {
         return w;
     }
 
+    /** Całe zdanie prawie nigdy nie pada drugi raz po kilku sekundach, a krótkie "Nie!" owszem. */
+    private static double pamieta(int slow) { return slow < 3 ? PAMIETA : slow < 4 ? PAMIETA * 2 : 12; }
+
+    /** Napis, który przed chwilą był na ekranie, odczytany z błędem, ze sklejonymi słowami albo z doczytanym początkiem. */
+    static boolean prawieTeSame(List<String> stare, List<String> nowe) {
+        String b = litery(nowe);
+        for (int d = Math.max(1, nowe.size() - 2); d <= Math.min(stare.size(), nowe.size() + 2); d++)
+            for (int i = 0; d != nowe.size() && i + d <= stare.size(); i++) {
+                String a = litery(stare.subList(i, i + d));
+                if (a.length() > 7 && Math.abs(a.length() - b.length()) < 2 && podobne(a, b) > .85) return true;
+            }
+        String a = litery(stare);
+        if (stare.size() < 2 || a.length() < 8 || a.length() >= b.length() || a.length() <= b.length() * .55) return false;
+        int zgodne = 0, j = 0, seria = 0, koniec = 0;                // kawałki po co najmniej 3 litery
+        for (int i = 0; i < a.length(); ) {
+            int najd = 0, gdzie = 0;
+            for (int k = j; k < b.length(); k++) {
+                seria = 0;
+                while (i + seria < a.length() && k + seria < b.length() && a.charAt(i + seria) == b.charAt(k + seria)) seria++;
+                if (seria > najd) {
+                    najd = seria;
+                    gdzie = k;
+                }
+            }
+            if (najd > 2) {
+                zgodne += najd;
+                i += najd;
+                j = koniec = gdzie + najd;
+            } else i++;
+        }
+        return zgodne > a.length() * .85 && koniec > b.length() - 2;
+    }
+
     private boolean juzBylo(List<String> n, double t) {
         for (Powiedziana p : powiedziane) {
-            if (t - p.kiedy > (n.size() < 3 ? PAMIETA : PAMIETA * 2)) continue;
+            if (t - p.kiedy > pamieta(n.size())) continue;
             boolean ta = teSame(p.slowa, n);
             for (int d = Math.max(1, n.size() - 1); !ta && d <= Math.min(p.slowa.size(), n.size() + 1); d++)
                 for (int i = 0; !ta && i + d <= p.slowa.size(); i++) ta = teSame(p.slowa.subList(i, i + d), n);
-            if (ta) {
+            if (ta || t - p.kiedy < 1.8 && prawieTeSame(p.slowa, n)) {
                 p.kiedy = t;
                 return true;
             }
@@ -229,7 +262,7 @@ final class Napisy {
         }
         koncowka.addAll(n.subList(ile, n.size()));
         while (koncowka.size() > 40) koncowka.remove(0);
-        powiedziane.removeIf(p -> t - p.kiedy > PAMIETA * 2);
+        powiedziane.removeIf(p -> t - p.kiedy > 12);
         powiedziane.add(new Powiedziana(normy, t));
         String reszta = String.join(" ", Arrays.asList(cale).subList(ile, cale.length)).replaceAll("^[ \\-–—]+|[ \\-–—]+$", "");
         if (reszta.chars().anyMatch(Character::isLetter)) wynik.add(reszta);
