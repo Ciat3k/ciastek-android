@@ -22,6 +22,7 @@ import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -253,12 +254,30 @@ final class Lektor {
 
     void zacznij() { new Thread(this::petla, "lektor").start(); }
 
+    private final java.util.LinkedList<String> odczyty = new java.util.LinkedList<>();
+
+    /** Każdy odczyt trafia do dziennika raz, żeby było widać, co stało na ekranie, a co powiedział lektor. */
+    private void zapiszOdczyt(String co, String t) {
+        if (t.isEmpty() || odczyty.contains(co + t)) return;
+        odczyty.add(co + t);
+        if (odczyty.size() > 12) odczyty.removeFirst();
+        Dziennik.pisz(co + (t.length() > 160 ? t.substring(0, 160) : t));
+    }
+
     private static String aplikacja(EkranService e) {
         android.view.accessibility.AccessibilityNodeInfo w = e.getRootInActiveWindow();
         return w == null || w.getPackageName() == null ? "" : w.getPackageName().toString();
     }
 
     private void petla() {
+        Napisy.poPolsku = true;
+        if (Napisy.slownik == null) new Thread(() -> {
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(c.getAssets().open("slowa.txt"), java.nio.charset.StandardCharsets.UTF_8))) {
+                Napisy.slownik = new Slownik(r);
+            } catch (IOException | OutOfMemoryError x) {
+                Dziennik.pisz("Słownik lektora: " + x);
+            }
+        }, "slownik").start();
         TextRecognizer czytnik = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
         Napisy napisy = new Napisy();
         Napisy.Styl styl = new Napisy.Styl();
@@ -301,10 +320,21 @@ final class Lektor {
                     List<Napisy.Linia> linie = new ArrayList<>();
                     for (Text.TextBlock blok : t.getTextBlocks()) for (Text.Line l : blok.getLines()) {
                         Rect r = l.getBoundingBox();
-                        if (r != null && Math.abs(l.getAngle()) < 4) linie.add(new Napisy.Linia(l.getText(), r.left, r.top, r.height(), r.width()));
+                        if (r == null || Math.abs(l.getAngle()) >= 4) continue;
+                        boolean dziura = false;
+                        Rect p = null;
+                        for (Text.Element x : l.getElements()) {
+                            Rect q = x.getBoundingBox();
+                            dziura |= p != null && q != null && q.left - p.right > r.height() * 1.1;
+                            p = q;
+                        }
+                        linie.add(new Napisy.Linia(l.getText(), r.left, r.top, r.height(), r.width(), dziura));
                     }
                     boolean[] pewne = {true};
                     List<String> wybrane = Napisy.wybierz(linie, b.getWidth(), (int) (b.getHeight() / .42), pewne, styl);
+                    zapiszOdczyt("Napisy: ", styl.surowe);
+                    zapiszOdczyt("Pominięte, bo nie wygląda na napis: ", styl.pominiete);
+                    styl.surowe = styl.pominiete = "";
                     for (String kwestia : napisy.widac(wybrane, start / 1000.0, pewne[0], styl.ksztalt)) {
                         ostatnie = start;
                         przeczytaj(napisy, kwestia, start);
@@ -368,6 +398,7 @@ final class Lektor {
         Dziennik.pisz("Lektor: przeczytane " + przeczytane + ", pominięte " + pominiete + ", zapytań do Gemini " + zapytania
                 + (przeczytane > 0 ? ", opóźnienie średnio " + suma / przeczytane + " ms, największe " + najwieksze + " ms" : ""));
         bezLadnego();
+        Napisy.slownik = null;                                       // zajmuje kilkadziesiąt MB
         h.post(() -> {
             tts.stop();
             tts.shutdown();

@@ -17,7 +17,10 @@ final class Napisy {
     static final class Linia {
         final String tekst;
         final int x, y, wys, szer;
-        Linia(String tekst, int x, int y, int wys, int szer) {
+        final boolean dziura;                                        // między słowami jest za duża przerwa, więc jakieś mogło zginąć
+        Linia(String tekst, int x, int y, int wys, int szer) { this(tekst, x, y, wys, szer, false); }
+        Linia(String tekst, int x, int y, int wys, int szer, boolean dziura) {
+            this.dziura = dziura;
             this.tekst = tekst;
             this.x = x;
             this.y = y;
@@ -68,6 +71,7 @@ final class Napisy {
         private final List<double[]> wzory = new ArrayList<>();      // wysokość liter, dół i środek napisu
         private final List<String> obce = new ArrayList<>();
         private String ostatni = "";
+        String surowe = "", pominiete = "";                         // do dziennika
         int[] ksztalt;                                               // lewy i prawy brzeg, dół i liczba linijek ostatniego napisu
 
         private double mediana(int co) {
@@ -111,20 +115,67 @@ final class Napisy {
         }
     }
 
-    private static final Pattern PODPIS = Pattern.compile("^[^\\p{L}]*(?:polskie napisy|napisy(?:24| ?:| by | dla )|(?:tekst polski|opracowanie|przekład|korekta) ?:|tłumaczenie(?: i| ?:| napis)|synchro|subtitles by|www|http|opensubtitles)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern PODPIS = Pattern.compile("^[^\\p{L}]*(?:polskie napisy|napisy(?:24| ?:| by | dla )|(?:tekst polski|opracowanie|przekład|korekta) ?:|tłumaczenie(?: i| ?:| napis)|synchro|subtitles by|www|http|opensubtitles)|napis\\p{L}* .*\\bdla\\b|\\p{L}{3,}\\.(?:cc|ce|com|pl|tv|net|org|info|eu)\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /** Wczytuje się w tle. Bez niego wszystko działa, tylko nic nie jest poprawiane. */
+    static volatile Slownik slownik;
+    static volatile boolean poPolsku = true;
+
+    private static final Pattern KONCOWE = Pattern.compile("^[^\\p{L}]*(?:directed|director|produced|producer|production|executive|written|created|music by|edited|editor|casting|costume|co-producer|based on|starring|story by)\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    /** Szyld, kawałek obrazu albo angielska lista płac. Działa tylko przy polskich napisach. */
+    private static boolean smiec(String t) {
+        Slownik d = slownik;
+        if (d == null || !poPolsku) return false;
+        if (KONCOWE.matcher(t).find()) return true;
+        int znane = 0, obce = 0;
+        for (String s : slowa(Slownik.bezObcych(t))) if (s.length() > 1) {
+            if (d.zna(s)) znane++;
+            else obce++;
+        }
+        if (t.equals(t.toUpperCase(Tekst.PL))) return !(t.matches(".*[!?…]") && t.length() > 3) && (znane + obce < 2 || obce > 0);
+        return znane == 0 && !t.matches(".*[.!?…,:-]");
+    }
+
+    /** Skleja kawałki jednego wiersza. Czytnik rozcina go tam, gdzie nie odczytał jakiegoś słowa. */
+    static List<Linia> wiersze(List<Linia> linie, int szer, int wys) {
+        List<Linia> zostalo = new ArrayList<>(), w = new ArrayList<>();
+        for (Linia a : linie) if (a.wys > .02 * wys && a.wys < .3 * wys && !a.tekst.trim().isEmpty()) zostalo.add(a);
+        zostalo.sort((a, b) -> a.x - b.x);
+        while (!zostalo.isEmpty()) {
+            Linia a = zostalo.remove(0);
+            for (int i = 0; i < zostalo.size(); ) {
+                Linia b = zostalo.get(i);
+                int przerwa = b.x - a.x - a.szer, lewo = a.x, prawo = Math.max(a.x + a.szer, b.x + b.szer);
+                double h = Math.max(a.wys, b.wys);
+                boolean wiersz = Math.abs(a.y + a.wys / 2.0 - b.y - b.wys / 2.0) < h * .4 && Math.min(a.wys, b.wys) > h * .55 && przerwa > -h * .5;
+                // Daleki kawałek bierze tylko wtedy, gdy razem są równo na środku, jak napis
+                if (wiersz && (przerwa < h || przerwa < h * 10 && Math.abs((lewo + prawo) / 2.0 / szer - .5) < .03)) {
+                    int gora = Math.min(a.y, b.y), dol = Math.max(a.y + a.wys, b.y + b.wys);
+                    a = new Linia(a.tekst + " " + b.tekst, lewo, gora, dol - gora, prawo - lewo, a.dziura || b.dziura || przerwa > h * 1.1);
+                    zostalo.remove(i);
+                    i = 0;
+                } else i++;
+            }
+            w.add(a);
+        }
+        return w;
+    }
 
     /** Napisy to najniższa grupa linijek na środku wycinka. */
     static List<String> wybierz(List<Linia> linie, int szer, int wys, boolean[] pewne) { return wybierz(linie, szer, wys, pewne, null); }
 
     static List<String> wybierz(List<Linia> linie, int szer, int wys, boolean[] pewne, Styl styl) {
         List<Linia> dobre = new ArrayList<>();
-        for (Linia a : linie) {
+        for (Linia a : wiersze(linie, szer, wys)) {
             long litery = a.tekst.chars().filter(Character::isLetter).count();
             double srodek = a.x + a.szer / 2.0;
             if (!(a.x < .53 * szer && a.x + a.szer > .47 * szer && srodek > .2 * szer && srodek < .8 * szer && litery >= 2
-                    && litery >= a.tekst.replace(" ", "").length() * .6 && a.wys > .02 * wys && a.wys < .3 * wys)) continue;
-            String t = oczysc(a.tekst, pewne);
-            if (t.chars().anyMatch(Character::isLetter)) dobre.add(new Linia(t, a.x, a.y, a.wys, a.szer));
+                    && litery >= a.tekst.replace(" ", "").length() * .6)) continue;
+            boolean[] czyste = {true};
+            String t = oczysc(a.tekst, czyste);
+            if (t.chars().anyMatch(Character::isLetter)) dobre.add(new Linia(t, a.x, a.y, a.wys, a.szer, a.dziura || !czyste[0]));
         }
         dobre.sort((a, b) -> a.y - b.y);
         List<List<Linia>> grupy = new ArrayList<>();
@@ -134,10 +185,25 @@ final class Napisy {
             if (p == null || !(a.y - p.y < p.wys * 2.1 && Math.abs(a.wys - p.wys) < p.wys * .6)) grupy.add(g = new ArrayList<>());
             g.add(a);
         }
-        List<Linia> grupa = new ArrayList<>();
-        for (int i = grupy.size() - 1; i >= 0 && grupa.isEmpty(); i--) if (styl == null || styl.pasuje(grupy.get(i), szer)) grupa = grupy.get(i);
         List<String> w = new ArrayList<>();
-        for (Linia a : grupa.subList(Math.max(0, grupa.size() - 3), grupa.size())) w.add(a.tekst);
+        for (int i = grupy.size() - 1; i >= 0 && w.isEmpty(); i--) {
+            List<Linia> grupa = grupy.get(i);
+            grupa = grupa.subList(Math.max(0, grupa.size() - 3), grupa.size());
+            StringBuilder surowe = new StringBuilder();
+            boolean dobrze = true;
+            for (Linia a : grupa) {
+                surowe.append(surowe.length() > 0 ? " / " : "").append(a.tekst);
+                boolean[] znane = {true};
+                w.add(slownik == null || !poPolsku ? a.tekst : slownik.popraw(a.tekst, znane));
+                dobrze &= znane[0] && !a.dziura;
+            }
+            boolean smiec = smiec(grupa.size() == 1 && grupa.get(0).tekst.length() < 7 ? grupa.get(0).tekst : String.join(" ", w));
+            if (styl != null) styl.surowe = surowe.toString();
+            if (smiec || styl != null && !styl.pasuje(grupa, szer)) {
+                w.clear();
+                if (styl != null) styl.pominiete = surowe.toString();
+            } else if (!dobrze) pewne[0] = false;
+        }
         return w;
     }
 
@@ -233,13 +299,30 @@ final class Napisy {
         return zgodne > a.length() * .85 && koniec > b.length() - 2;
     }
 
+    /** Ten sam napis, w którym jeden z odczytów zgubił albo przekręcił słowa. "Otwórz pokój jeden" i "pokój dwa" to co innego. */
+    static boolean wariant(List<String> stare, List<String> nowe) {
+        int n = stare.size(), m = nowe.size(), dl = litery(stare).length(), dn = litery(nowe).length();
+        if (n == 0 || m == 0 || Math.min(dl, dn) < 8) return false;
+        int[][] d = new int[n + 1][m + 1];
+        boolean ostatnie = false;
+        for (int i = 1; i <= n; i++) for (int j = 1; j <= m; j++) {
+            String a = litery(stare.subList(i - 1, i)), b = litery(nowe.subList(j - 1, j));
+            boolean to = a.equals(b) || Math.min(a.length(), b.length()) > 2 && podobne(a, b) >= (i == n && j == m ? .5 : .6);
+            if (i == n && j == m) ostatnie = to;
+            d[i][j] = Math.max(Math.max(d[i - 1][j], d[i][j - 1]), to ? d[i - 1][j - 1] + Math.min(a.length(), b.length()) : 0);
+        }
+        return d[n][m] >= .8 * Math.min(dl, dn) && d[n][m] >= .4 * Math.max(dl, dn) && (ostatnie || dn < dl && m < n);      // z nowym końcem to dalszy ciąg
+    }
+
+    private static double ocena(String t) { return slownik == null || !poPolsku ? t.length() : slownik.ocena(t); }
+
     private boolean juzBylo(List<String> n, double t) {
         for (Powiedziana p : powiedziane) {
             if (t - p.kiedy > pamieta(n.size())) continue;
             boolean ta = teSame(p.slowa, n);
             for (int d = Math.max(1, n.size() - 1); !ta && d <= Math.min(p.slowa.size(), n.size() + 1); d++)
                 for (int i = 0; !ta && i + d <= p.slowa.size(); i++) ta = teSame(p.slowa.subList(i, i + d), n);
-            if (ta || t - p.kiedy < 1.8 && prawieTeSame(p.slowa, n)) {
+            if (ta || t - p.kiedy < 3.5 && wariant(p.slowa, n) || t - p.kiedy < 1.8 && prawieTeSame(p.slowa, n)) {
                 p.kiedy = t;
                 return true;
             }
@@ -288,14 +371,19 @@ final class Napisy {
     List<String> widac(List<String> linie, double t, boolean pewne, int[] k) {
         List<String> wynik = new ArrayList<>();
         String nowy = String.join(" ", bezStalych(linie, t));
-        boolean ten = !nowy.isEmpty() && tenSam(nowy, k, t);
+        boolean ten = !nowy.isEmpty() && !tekst.isEmpty() && (tenSam(nowy, k, t) || t - ksztaltKiedy < 1.2 && wariant(slowa(tekst), slowa(nowy)));
         if (!nowy.isEmpty()) {
             if (!ten) ksztalt = k;
             ksztaltKiedy = t;
         }
-        if (ten && gotowe) {                                         // już przeczytany, a to tylko inny odczyt
+        if (ten) {
             pustoOd = -1;
-            juzBylo(slowa(tekst), t);
+            if (gotowe) juzBylo(slowa(tekst), t);                    // już przeczytany, a to tylko inny odczyt
+            else {
+                boolean tak = nowy.equals(tekst);
+                if (ocena(nowy) > ocena(tekst)) tekst = nowy;        // z kilku odczytów bierze najlepszy
+                if (tak || pewne || t - start >= .6) oddaj(t, wynik);
+            }
             return wynik;
         }
         if (nowy.isEmpty()) {
@@ -342,6 +430,7 @@ final class Napisy {
         oceny.add(ocena);
         if (oceny.size() > 10) oceny.remove(0);
         for (int o : oceny) suma += o;
+        poPolsku = suma >= 0;
         return suma != 0 ? suma > 0 : ocena > 0 || en == 0 && s.size() < 4;
     }
 }
