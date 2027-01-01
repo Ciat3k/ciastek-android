@@ -434,8 +434,16 @@ for zapas in (False, True):
         czasy.append(round(time.time() - start, 2))
         time.sleep(1.5)
     lektor._z_zapasem = org
-    from edge_tts import communicate as kom
+    kom = lektor._edge()
     print("lektor, zapas" if zapas else "lektor, bez zapasu", czasy, getattr(kom.aiohttp, "trafione", "-"))
+import edge_tts.communicate  # noqa: E402
+import aiohttp  # noqa: E402
+assert edge_tts.communicate.aiohttp is aiohttp and not hasattr(edge_tts.communicate, "_mkssml_ciastek")
+for n in range(4):      # zwykly glos i lektor na przemian: w wersji 44 zwykly glos wtedy padal
+    jarvis._zapisz_edge(f"Lektor wyłączony {n}", os.path.join(tempfile.mkdtemp(), "j.mp3"))
+    lektor.nagraj(f"Kwestia numer {n}.", "marek", os.path.join(tempfile.mkdtemp(), "l.mp3"))
+print("lektor i zwykly glos na przemian: ok")
+print("lektor, slownik:", len(lektor.slownik().miejsce), lektor.slownik().popraw("Zabieraj sieștąd, Nozco?"))
 w_watku(0)
 w_watku(2)
 try:

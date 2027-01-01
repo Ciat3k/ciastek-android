@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 44 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 45 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -7082,12 +7082,21 @@ def odtworz_mp3(plik):
 _nr_wypowiedzi = 0
 
 
-def zapisz_edge(tekst, plik):
+def _zapisz_edge(tekst, plik):
     import edge_tts
     charakter = CHARAKTERY.get(CHARAKTER, {})
     edge_tts.Communicate(tekst, GLOSY_EDGE[0], rate=charakter.get("tempo", TEMPO),
                          pitch=charakter.get("wysokosc", WYSOKOSC)).save_sync(plik)
     return plik
+
+
+def zapisz_edge(tekst, plik):
+    """Jedna nieudana proba nie moze od razu zmieniac glosu na ten z Windowsa."""
+    try:
+        return _zapisz_edge(tekst, plik)
+    except Exception as blad:
+        print(f"(głos edge, próbuję jeszcze raz: {type(blad).__name__})")
+        return _zapisz_edge(tekst, plik)
 
 
 def glos_edge(tekst):
