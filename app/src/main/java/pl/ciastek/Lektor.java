@@ -130,12 +130,14 @@ final class Lektor {
         if (czeka == 0) h.postDelayed(oddaj, 1200);
     }
 
-    private final Runnable oddaj = () -> {
+    private final Runnable oddaj = this::oddajFokus;
+
+    private void oddajFokus() {
         if (czeka == 0 && fokus) {
             this.audio.abandonAudioFocusRequest(this.prosba);
             fokus = false;
         }
-    };
+    }
 
     private synchronized void mow(String t, long kiedy) {
         int spoznienie = (int) (SystemClock.elapsedRealtime() - kiedy);
