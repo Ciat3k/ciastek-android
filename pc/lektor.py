@@ -190,7 +190,7 @@ class Styl:
     """Uczy sie, gdzie i jak duze sa napisy w tym filmie, zeby nie czytac znakow i szyldow z kadru."""
 
     def __init__(self):
-        self.wzory, self.obce, self.ostatni = [], [], ""
+        self.wzory, self.obce, self.ostatni, self.ksztalt = [], [], "", None
 
     def pasuje(self, grupa, szer):
         """grupa: linijki (y, x, wysokosc, szerokosc, tekst)"""
@@ -215,6 +215,7 @@ class Styl:
         if tekst != self.ostatni:
             self.obce, self.ostatni = [], tekst
             self.wzory = (self.wzory + [(h, dol, srodek)])[-15:]
+        self.ksztalt = (min(l[1] for l in grupa), max(l[1] + l[3] for l in grupa), dol, len(grupa), h)
         return True
 
 
@@ -249,7 +250,7 @@ class Napisy:
 
     def __init__(self):
         self.tekst, self.od, self.start, self.gotowe, self.pusto_od = "", 0, 0, True, 0
-        self.koncowka, self.stale, self.powiedziane = [], {}, []
+        self.koncowka, self.stale, self.powiedziane, self.ksztalt, self.ksztalt_kiedy = [], {}, [], None, 0
 
     def bez_stalych(self, linie, t):
         """Logo albo przycisk, ktory wisi caly czas, to nie napis."""
@@ -275,7 +276,7 @@ class Napisy:
     def _juz_bylo(self, normy, t):
         """Ta sama kwestia odczytana troche inaczej, jej kawalek albo powrot po zgubionej klatce."""
         for p in self.powiedziane:
-            if t - p[1] > (self.PAMIETA if len(normy) < 3 else self.PAMIETA * 2):
+            if t - p[1] > (self.PAMIETA if len(normy) < 3 else self.PAMIETA * 2 if len(normy) < 4 else 12):
                 continue
             stary, n = p[0], len(normy)
             okna = [stary] + [stary[i:i + d] for d in {n - 1, n, n + 1} if 0 < d <= len(stary) for i in range(len(stary) - d + 1)]
@@ -303,12 +304,30 @@ class Napisy:
                 ile = n
                 break
         self.koncowka = (self.koncowka + [x for _, x in slowa[ile:]])[-40:]
-        self.powiedziane = [p for p in self.powiedziane if t - p[1] <= self.PAMIETA * 2][-8:] + [[normy, t]]
+        self.powiedziane = [p for p in self.powiedziane if t - p[1] <= 12][-10:] + [[normy, t]]
         reszta = " ".join(w for w, _ in slowa[ile:]).strip(" -–—|")
         return [reszta] if re.search(r"[^\W\d_]{2,}|^[^\W\d_]$", reszta) else []
 
-    def widac(self, linie, t, pewne=True):
+    def _ten_sam(self, tekst, k, t):
+        """Napis o tym samym ksztalcie w tym samym miejscu to ten sam napis, chocby odczyt roznil sie calymi slowami."""
+        p = self.ksztalt
+        if not k or not p or t - self.ksztalt_kiedy > 1.2 or not self.tekst or k[3] != p[3]:
+            return False
+        luz, a, b = max(3, (p[1] - p[0]) * .03), _litery(_normy(tekst)), _litery(_normy(self.tekst))
+        return (abs(k[0] - p[0]) < luz and abs(k[1] - p[1]) < luz and abs(k[2] - p[2]) < p[4] * .4
+                and difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() > (.8 if min(len(a), len(b)) < 8 else .5))
+
+    def widac(self, linie, t, pewne=True, ksztalt=None):
         tekst = " ".join(self.bez_stalych(linie, t))
+        ten = bool(tekst) and self._ten_sam(tekst, ksztalt, t)
+        if tekst:
+            if not ten:
+                self.ksztalt = ksztalt
+            self.ksztalt_kiedy = t
+        if ten and self.gotowe:             # juz przeczytany, a to tylko inny odczyt
+            self.pusto_od = 0
+            self._juz_bylo(_normy(self.tekst), t)
+            return []
         if not tekst:
             wynik = [] if self.gotowe else self._oddaj(t)
             self.pusto_od = self.pusto_od or t
@@ -716,7 +735,7 @@ class Lektor:
                     raise
                 w = None
             linie, pewne = wybierz(*w, styl) if w else ([], True)
-            for tekst in napisy.widac(linie, start, pewne) if w else []:
+            for tekst in napisy.widac(linie, start, pewne, styl.ksztalt) if w else []:
                 ostatnio = start
                 self.odczyty.append(odczytane - start)
                 self.kwestie.put((start, tekst))

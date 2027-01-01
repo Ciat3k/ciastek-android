@@ -305,7 +305,7 @@ final class Lektor {
                     }
                     boolean[] pewne = {true};
                     List<String> wybrane = Napisy.wybierz(linie, b.getWidth(), (int) (b.getHeight() / .42), pewne, styl);
-                    for (String kwestia : napisy.widac(wybrane, start / 1000.0, pewne[0])) {
+                    for (String kwestia : napisy.widac(wybrane, start / 1000.0, pewne[0], styl.ksztalt)) {
                         ostatnie = start;
                         przeczytaj(napisy, kwestia, start);
                     }

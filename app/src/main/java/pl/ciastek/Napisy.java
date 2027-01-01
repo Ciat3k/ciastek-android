@@ -68,6 +68,7 @@ final class Napisy {
         private final List<double[]> wzory = new ArrayList<>();      // wysokość liter, dół i środek napisu
         private final List<String> obce = new ArrayList<>();
         private String ostatni = "";
+        int[] ksztalt;                                               // lewy i prawy brzeg, dół i liczba linijek ostatniego napisu
 
         private double mediana(int co) {
             double[] d = wzory.stream().mapToDouble(w -> w[co]).sorted().toArray();
@@ -105,6 +106,7 @@ final class Napisy {
                 if (wzory.size() > 15) wzory.remove(0);
                 ostatni = tekst;
             }
+            ksztalt = new int[]{(int) lewo, (int) prawo, (int) dol, grupa.size(), (int) wys};
             return true;
         }
     }
@@ -268,10 +270,34 @@ final class Napisy {
         if (reszta.chars().anyMatch(Character::isLetter)) wynik.add(reszta);
     }
 
+    private int[] ksztalt;
+    private double ksztaltKiedy;
+
+    /** Napis o tym samym kształcie w tym samym miejscu to ten sam napis, choćby odczyt różnił się całymi słowami. */
+    private boolean tenSam(String nowy, int[] k, double t) {
+        int[] p = ksztalt;
+        if (k == null || p == null || t - ksztaltKiedy > 1.2 || tekst.isEmpty() || k[3] != p[3]) return false;
+        double luz = Math.max(3, (p[1] - p[0]) * .03);
+        String a = litery(slowa(nowy)), b = litery(slowa(tekst));
+        return Math.abs(k[0] - p[0]) < luz && Math.abs(k[1] - p[1]) < luz && Math.abs(k[2] - p[2]) < p[4] * .4 && podobne(a, b) > (Math.min(a.length(), b.length()) < 8 ? .8 : .5);
+    }
+
+    List<String> widac(List<String> linie, double t, boolean pewne) { return widac(linie, t, pewne, null); }
+
     /** t w sekundach. Zwraca kwestie do przeczytania. */
-    List<String> widac(List<String> linie, double t, boolean pewne) {
+    List<String> widac(List<String> linie, double t, boolean pewne, int[] k) {
         List<String> wynik = new ArrayList<>();
         String nowy = String.join(" ", bezStalych(linie, t));
+        boolean ten = !nowy.isEmpty() && tenSam(nowy, k, t);
+        if (!nowy.isEmpty()) {
+            if (!ten) ksztalt = k;
+            ksztaltKiedy = t;
+        }
+        if (ten && gotowe) {                                         // już przeczytany, a to tylko inny odczyt
+            pustoOd = -1;
+            juzBylo(slowa(tekst), t);
+            return wynik;
+        }
         if (nowy.isEmpty()) {
             if (!gotowe) oddaj(t, wynik);
             if (pustoOd < 0) pustoOd = t;
