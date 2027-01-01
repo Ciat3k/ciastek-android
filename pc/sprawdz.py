@@ -1,7 +1,9 @@
 """Sprawdza na prawdziwym Windowsie, czy wszystko sie wczytuje i czy okienka sie rysuja. Uruchamia to GitHub Actions."""
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -258,6 +260,46 @@ print("przegladarka:", [o[1] for o in okna], adresy, "->", numer, f"{time.time()
 ImageGrab.grab().save(zdjecia / "film.png")
 subprocess.run(["taskkill", "/f", "/im", "msedge.exe"], capture_output=True)
 assert numer == film
+import sprzatanie  # noqa: E402
+pobrane, foldery = sprzatanie.foldery_uzytkownika()
+print("foldery:", pobrane, foldery)
+Path(pobrane).mkdir(exist_ok=True)
+os.makedirs(os.path.join(pobrane, "paczka"), exist_ok=True)
+dawno = time.time() - 300 * 86400
+for nazwa, ile in (("instalator_gry.exe", 3), ("paczka.zip", 2), ("film.mp4", 9), ("film (1).mp4", 9)):
+    sciezka = os.path.join(pobrane, nazwa)
+    Path(sciezka).write_bytes((nazwa[:4] * 2 ** 18).encode() * ile)
+    subprocess.run(["powershell", "-NoProfile", "-c", f"$f=Get-Item -LiteralPath '{sciezka}'; $f.CreationTime=$f.LastWriteTime=(Get-Date).AddDays(-300)"], check=True)
+tymcz = Path(tempfile.mkdtemp()) / "temp"
+(tymcz / "wolny").mkdir(parents=True)
+(tymcz / "zajety").mkdir()
+(tymcz / "wolny" / "a.txt").write_text("a")
+uzywany = open(tymcz / "zajety" / "b.txt", "w")
+assert sprzatanie.stare_w(str(tymcz)) == [] and len(sprzatanie.stare_w(str(tymcz), time.time() + 9 * 86400)) == 2
+assert sprzatanie.usun_tymczasowe(str(tymcz / "wolny"), str(tymcz)) and not sprzatanie.usun_tymczasowe(str(tymcz / "zajety"), str(tymcz))
+assert (tymcz / "zajety" / "b.txt").exists() and not (tymcz / "wolny").exists()
+uzywany.close()
+start = time.time()
+znalezione = sprzatanie.szukaj()
+print(f"sprzatanie: {time.time() - start:.1f} s", {k: [(p["nazwa"], sprzatanie.rozmiar(p["rozmiar"]), sprzatanie.kiedy_slownie(p["kiedy"])) for p in v[:6]] for k, v in znalezione.items()})
+assert {p["nazwa"] for p in znalezione["pobrane"]} >= {"instalator_gry.exe", "paczka.zip"} and [p["nazwa"] for p in znalezione["duplikaty"]] == ["film (1).mp4"]
+okno = subprocess.Popen([sys.executable, str(FOLDER / "sprzatanie.py")])
+time.sleep(25)
+ImageGrab.grab().save(zdjecia / "sprzatanie.png")
+from io import BytesIO  # noqa: E402
+import base64  # noqa: E402
+bufor = BytesIO()
+ImageGrab.grab().convert("RGB").save(bufor, "JPEG", quality=70)
+kod64 = base64.b64encode(bufor.getvalue()).decode()
+for i in range(0, len(kod64), 1800):
+    print(f"OBRAZ sprzatanie {i:06} {kod64[i:i + 1800]}")
+assert okno.poll() is None
+okno.kill()
+przed = sprzatanie.kosz()
+wynik = sprzatanie.usun(znalezione["pobrane"] + znalezione["duplikaty"])
+print("kosz:", przed, "->", sprzatanie.kosz(), "wynik", wynik)
+assert wynik[1] and not wynik[2] and sprzatanie.kosz()[1] >= przed[1] + 3 and os.path.exists(os.path.join(pobrane, "film.mp4")) and not os.path.exists(os.path.join(pobrane, "film (1).mp4"))
+assert sprzatanie.oproznij_kosz() and sprzatanie.kosz()[1] == 0
 import laczenie  # noqa: E402
 import socket  # noqa: E402
 import struct  # noqa: E402

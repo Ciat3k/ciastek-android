@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 33 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 34 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -7,7 +7,7 @@ Start:              py jarvis.py
 Test bez mikrofonu: py jarvis.py --tekst
 Ikonka i autostart: py jarvis.py --instaluj      (cofniecie: py jarvis.py --odinstaluj)
 
-Obok maja lezec ciastek.py, dodatki.py, zycie.py, widzety.py, laczenie.py, nauka.py i aktualizuj.py.
+Obok maja lezec ciastek.py, dodatki.py, zycie.py, widzety.py, laczenie.py, nauka.py, sprzatanie.py i aktualizuj.py.
 
 AI jest opcjonalne, zwykle komendy dzialaja bez niego. Dwie mozliwosci:
 - Gemini (przez internet): zapisz klucz w pliku klucz.txt obok tego programu.
@@ -84,6 +84,7 @@ MOTYW_IKONY = MOTYW_KURSOR = MOTYW_OKNA = MOTYW_RUCH = True        # czy motyw z
 MOTYW = ""                  # wyglad Windowsa: "" (nie ruszaj), "auto" (zmienia sie na swieta), "zwykly", "swieta", "sylwester", "halloween", "urodziny"
 AKTUALIZACJE = True         # raz dziennie sprawdza nowa wersje na GitHubie, pobiera dopiero po Twoim "tak"
 LIMIT_GRANIA = 0            # po ilu minutach grania przypomnic o przerwie, 0 = nigdy
+PRZYPOMINA_SPRZATANIE = True                # raz w miesiacu mowi, ile uzbieralo sie smieci
 OSTRZEGA_DYSK = True        # mowi, gdy konczy sie miejsce na dysku
 LACZENIE = False            # polaczenie z Ciastkiem w telefonie
 POWIADOMIENIA_NA_TELEFON = True
@@ -617,7 +618,7 @@ W_PANELU = {
     "WYSYLAJ_NAGRANIE": lambda v: isinstance(v, bool), "SLUCHAWKI": lambda v: isinstance(v, bool),
     "PAMIEC_ROZMOW": lambda v: isinstance(v, bool), "ROZWOJ": lambda v: isinstance(v, bool),
     **{n: (lambda v: isinstance(v, bool)) for n in ("KARTA", "KARTA_MOWA", "KARTA_OBRAZKI", "KARTA_ROZMOWA", "KARTA_GRY", "KOPIE_PROJEKTOW", "ZAGADUJE_GLOSEM", "WIDZET_ZEGAR",
-                                                      "WIDZET_MUZYKA", "WIDZET_LISTA", "WIDZET_KOMPUTER", "MOTYW_IKONY", "MOTYW_KURSOR", "MOTYW_OKNA", "MOTYW_RUCH", "OSTRZEGA_DYSK", "LACZENIE",
+                                                      "WIDZET_MUZYKA", "WIDZET_LISTA", "WIDZET_KOMPUTER", "MOTYW_IKONY", "MOTYW_KURSOR", "MOTYW_OKNA", "MOTYW_RUCH", "OSTRZEGA_DYSK", "PRZYPOMINA_SPRZATANIE", "LACZENIE",
                                                       "POWIADOMIENIA_NA_TELEFON", "AKTUALIZACJE")},
     "MOTYW": lambda v: v in ("", "auto", "zwykly", "swieta", "sylwester", "halloween", "urodziny"),
     "WIDZET_ROZMIAR": lambda v: isinstance(v, (int, float)) and 70 <= v <= 150,
@@ -948,6 +949,7 @@ def pilnuj_dodatkow():
             pilnuj_okien()
             pilnuj_grania()
             pilnuj_widzetow()
+            pilnuj_smieci()
             if AKTUALIZACJE and time.time() > _aktualizacja_do and not karta.gra and not noc():
                 sprawdz_aktualizacje()
         except Exception as blad:
@@ -1128,6 +1130,10 @@ try:
     import nauka
 except ImportError:
     nauka = None
+try:
+    import sprzatanie
+except ImportError:
+    sprzatanie = None
 WIEDZA = FOLDER / "wiedza.json"             # notatki z poradnikow
 ZYCIE, CZAS_GIER, PARA = FOLDER / "zycie.json", FOLDER / "czas_gier.json", FOLDER / "para.json"
 _zycie, _zyje_do, _gra, most, _parowanie, _widzety = None, 0, None, None, None, None
@@ -1376,7 +1382,7 @@ def pilnuj_grania():
         _dysk_dnia = dzis
         wolne = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\").free / 2 ** 30
         if wolne < 8:
-            wiadomosci.put(f"Na dysku C zostało tylko {wolne:.0f} GB. Mogę posprzątać w Pobranych, powiedz: posprzątaj w pobranych")
+            wiadomosci.put(f"Na dysku C zostało tylko {wolne:.0f} GB. Żeby zobaczyć, co można usunąć, powiedz: posprzątaj komputer")
 
 
 def ile_gralem(dni):
@@ -1438,6 +1444,52 @@ def posprzataj():
         (FOLDER / "porzadki.json").write_text(json.dumps(ruchy, ensure_ascii=False), encoding="utf-8")
         return f"Ułożone: {len(ruchy)}. Niczego nie usunąłem. Żeby cofnąć, powiedz: cofnij porządki"
     return zapytaj(f"W Pobranych leży luzem {ile} plików. Rozłożyć je do folderów, jak Obrazy i Filmy?", zrob, None)
+
+
+_sprzatanie = None                          # otwarte okienko sprzatania
+SMIECI = FOLDER / "smieci.json"             # kiedy ostatnio przypominal
+
+
+def posprzataj_komputer():
+    """Otwiera okienko z lista. Usuwa dopiero czlowiek, klikajac."""
+    global _sprzatanie
+    if _sprzatanie and _sprzatanie.poll() is None:
+        return "Okienko sprzątania jest już otwarte"
+    _sprzatanie = subprocess.Popen([sys.executable, str(FOLDER / "sprzatanie.py")], creationflags=BEZ_OKNA)
+    threading.Thread(target=_po_sprzataniu, args=(_sprzatanie, time.time()), daemon=True).start()
+    return "Szukam, co można usunąć. Otworzyłem listę. Zaznacz, co ma zniknąć, a bez Twojej zgody nic nie usunę"
+
+
+def _po_sprzataniu(okno, od):
+    okno.wait()
+    try:
+        dane = json.loads(sprzatanie.WYNIK.read_text(encoding="utf-8"))
+        if dane["kiedy"] < od:
+            return
+        zwolnione, w_koszu = dane["zwolnione"], dane["w_koszu"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return
+    if zwolnione or w_koszu:
+        wiadomosci.put("Posprzątane! " + (f"Zwolniłem {sprzatanie.rozmiar(zwolnione)}. " if zwolnione else "")
+                       + (f"W Koszu czeka {sprzatanie.rozmiar(w_koszu)}, opróżnij go, gdy będziesz pewny" if w_koszu else ""))
+
+
+def pilnuj_smieci():
+    """Raz w miesiacu liczy smieci i mowi, gdy jest ich duzo. Sam niczego nie usuwa."""
+    if not (PRZYPOMINA_SPRZATANIE and sprzatanie) or sys.platform != "win32" or karta.gra or noc():
+        return
+    try:
+        kiedy = json.loads(SMIECI.read_text(encoding="utf-8"))["kiedy"]
+    except (OSError, ValueError, KeyError, TypeError):
+        kiedy = time.time() - 27 * 86400    # pierwszy raz po kilku dniach od instalacji
+        SMIECI.write_text(json.dumps({"kiedy": kiedy}), encoding="utf-8")
+    if time.time() - kiedy < 30 * 86400:
+        return
+    SMIECI.write_text(json.dumps({"kiedy": time.time()}), encoding="utf-8")
+    ile = sprzatanie.ile_smieci()
+    print("(śmieci na dysku:", sprzatanie.rozmiar(ile) + ")")
+    if ile >= 2 * 2 ** 30:
+        wiadomosci.put(f"Uzbierało się {sprzatanie.rozmiar(ile)} śmieci. Jeśli chcesz, powiedz: posprzątaj komputer")
 
 
 def cofnij_porzadki():
@@ -1806,6 +1858,9 @@ def komendy_zycia(k, oryginal):
             return f"Nie porównałem ofert. {blad}"
     if re.fullmatch(r"(posprzątaj|zrób porządek|ułóż pliki|uporządkuj) (w |folder )?(pobran\w+|plik\w*)( pobran\w+)?", k):
         return posprzataj()
+    if re.fullmatch(r"(?:(?:no|to|dobra|weź|proszę|możesz|chcę) )*(?:(?:po|wy)?sprząt(?:aj|nij|ać|nąć)|wyczyść|oczyść|wyczyścić|zrób porządek|zrób porządki) (?:mi )?(?:na |w )?(?:mój |moim |cały |całym |ten )?(?:komputer\w*|kompa|kompie|pc|peceta|pececie|dysk\w*)(?: ze śmieci| z niepotrzebnych plików)?|"
+                    r"(?:znajdź|pokaż|usuń|poszukaj|sprawdź) (?:mi )?(?:niepotrzebn\w+|nieużywan\w+|zbędn\w+|śmieciow\w+) (?:plik\w*|rzeczy|program\w*)(?: na (?:komputerze|dysku))?|(?:co|jakie pliki) (?:mogę|można) usunąć z (?:komputera|dysku|kompa)|(?:co|ile) (?:mi )?zajmuje (?:mi )?(?:miejsce|dysk|najwięcej miejsca)(?: na dysku| na komputerze)?", k):
+        return posprzataj_komputer() if sprzatanie else NIE_ZNAM
     if re.fullmatch(r"cofnij (porządki|sprzątanie|porządek)", k):
         return cofnij_porzadki()
     if re.fullmatch(r"ile (dziś |dzisiaj |już )*(grałem|gram|grałam)( dziś| dzisiaj| już)*", k):
@@ -4669,6 +4724,7 @@ UMIEJETNOSCI = [
     (r"kart", "Powiedz: stan karty, nie używaj karty graficznej albo: karta na maksa. Resztę masz w ustawieniach."),
     (r"kopi", "Kopie projektów z Blendera i Roblox Studio robię sam. Powiedz: zrób kopię projektów albo: pokaż kopie."),
     (r"obraz|rys|graf", "Powiedz na przykład: narysuj smoka jedzącego pizzę. Potem możesz dodać: zrób to samo, ale w nocy."),
+    (r"sprząt|porząd|śmieci|miejsc\w* na dysku", "Powiedz: posprzątaj komputer. Pokażę listę śmieci, powtórzonych i dużych plików, a Ty zaznaczysz, co usunąć."),
     (r"poradnik|ucz(yć|ysz)? się|tutorial", "Otwórz poradnik na YouTube albo stronę i powiedz: ucz się z tego. Zrobię notatki i użyję ich, gdy będę pisał kod."),
     (r"piln|claude|czat|chat", "Powiedz: pilnuj Claude'a. Gdy skończy pracować, sam Ci o tym powiem. "
      "Działa też z ChatGPT, Gemini i innymi czatami."),
@@ -5296,7 +5352,7 @@ zadanie OPIS CELU (gdy trzeba kilku kroków na ekranie, np. zadanie włącz na Y
 do grania; opis pełny, własnymi słowami użytkownika)
 rozwiąż problem TREŚĆ (gdy prosi, żeby dobrze pomyśleć, albo zadanie jest wieloetapowe: matematyka, logika, planowanie,
 błąd w kodzie; podaj pełną treść) | ucz się z tego (gdy chce, żebyś nauczył się z otwartego filmu, poradnika albo strony) |
-czego się nauczyłeś z poradników | narysuj OPIS (tworzy obrazek) | zrób to samo, ale ZMIANA (poprawia ostatni obrazek) |
+czego się nauczyłeś z poradników | posprzątaj komputer (pokazuje listę niepotrzebnych plików, usuwa dopiero użytkownik) | narysuj OPIS (tworzy obrazek) | zrób to samo, ale ZMIANA (poprawia ostatni obrazek) |
 przeczytaj to (czyta na głos cały tekst z otwartego okna) | przeczytaj najważniejsze (skrót tego tekstu) |
 naucz się OPIS (gdy prosi, żebyś się czegoś nauczył, albo ustala, co masz robić po jakichś słowach, np. jak powiem X to zrób Y;
 opis pełny) | umiejętność NAZWA (jedna z nauczonych, gdy o nią prosi) | zmień umiejętność NAZWA: CO ZMIENIĆ | zapomnij umiejętność NAZWA |

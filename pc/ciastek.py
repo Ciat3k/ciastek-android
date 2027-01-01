@@ -851,6 +851,7 @@ POLA_PANELU = [
     ("POWIADOMIENIA_NA_TELEFON", "Wysyła na połączony telefon to, co mówi sam z siebie", "tak_nie", None, True),
     ("AKTUALIZACJE", "Raz dziennie sprawdza, czy jest nowa wersja, i pyta o zgodę", "tak_nie", None, True),
     ("OSTRZEGA_DYSK", "Ostrzega, gdy kończy się miejsce na dysku", "tak_nie", None, True),
+    ("PRZYPOMINA_SPRZATANIE", "Raz w miesiącu mówi, ile uzbierało się śmieci", "tak_nie", None, True),
     ("KOPIE_PROJEKTOW", "Kopie projektów z Blendera i Roblox Studio", "tak_nie", None, True),
     ("WYSYLAJ_NAGRANIE", "Gemini słucha nagrania (lepiej rozumie)", "tak_nie", None, True),
     ("PAMIEC_ROZMOW", "Zapisuje krótkie streszczenia rozmów", "tak_nie", None, True),
