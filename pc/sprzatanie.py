@@ -319,7 +319,7 @@ def gry_steam(biblioteki):
         for plik in Path(b, "steamapps").glob("appmanifest_*.acf"):
             try:
                 dane = dict(re.findall(r'"(name|SizeOnDisk|LastPlayed)"\s+"(.*?)"', plik.read_text(encoding="utf-8", errors="replace")))
-                wynik.append({"nazwa": dane["name"], "rozmiar": int(dane.get("SizeOnDisk") or 0), "kiedy": int(dane.get("LastPlayed") or 0), "opis": "gra ze Steama"})
+                wynik.append({"nazwa": dane["name"], "rozmiar": int(dane.get("SizeOnDisk") or 0), "kiedy": int(dane.get("LastPlayed") or 0), "opis": "gra ze Steama, ostatnie granie"})
             except (OSError, KeyError, ValueError):
                 continue
     return wynik
@@ -352,7 +352,7 @@ def programy():
                 continue
             folder = str(dane.get("InstallLocation") or "").strip('" ')
             kiedy = max([t for s, t in uruchomienia.items() if len(folder) > 4 and w_srodku(s, folder)], default=0)
-            wynik[nazwa] = {"nazwa": nazwa, "rozmiar": ile * 1024, "kiedy": kiedy, "opis": "program"}
+            wynik[nazwa] = {"nazwa": nazwa, "rozmiar": ile * 1024, "kiedy": kiedy, "opis": "program, ostatnie uruchomienie"}
     return sorted((p for p in wynik.values() if p["rozmiar"] >= 300 * MB), key=lambda p: -p["rozmiar"])
 
 
@@ -458,13 +458,14 @@ class Okno:
         self.pytaj, self.zamkniete, self.zajety = messagebox.askyesno, False, False
         self.okno = o = tk.Tk()
         o.title("Ciastek sprząta")
-        o.geometry("980x600")
+        szer, wys = min(980, o.winfo_screenwidth() - 40), min(600, o.winfo_screenheight() - 140)
+        o.geometry(f"{szer}x{wys}+{(o.winfo_screenwidth() - szer) // 2}+{max(10, (o.winfo_screenheight() - wys) // 2 - 40)}")
         o.minsize(700, 400)
         o.columnconfigure(0, weight=1)
         o.rowconfigure(1, weight=1)
         ttk.Label(o, padding=(14, 12, 14, 8), text="Kliknij, żeby zaznaczyć. Dwa kliknięcia pokazują plik w folderze. Twoje pliki trafią do Kosza, więc możesz je odzyskać.").grid(row=0, column=0, columnspan=2, sticky="w")
         self.lista = ttk.Treeview(o, columns=("rozmiar", "kiedy", "opis"), selectmode="browse")
-        for k, nazwa, szer in (("#0", "Co", 400), ("rozmiar", "Zajmuje", 90), ("kiedy", "Ostatnia zmiana", 120), ("opis", "Uwagi", 330)):
+        for k, nazwa, szer in (("#0", "Co", 400), ("rozmiar", "Zajmuje", 90), ("kiedy", "Ostatnio", 120), ("opis", "Uwagi", 330)):
             self.lista.heading(k, text=nazwa)
             self.lista.column(k, width=szer, anchor="e" if k == "rozmiar" else "w", stretch=k in ("#0", "opis"))
         self.lista.grid(row=1, column=0, sticky="nsew", padx=(14, 0))
@@ -526,7 +527,7 @@ class Okno:
                 continue
             reszta = len(rzeczy) - self.NAJWIECEJ
             self.lista.insert("", "end", kat, text=tytul, open=kat in ("smieci", "pobrane"),
-                              values=(rozmiar(sum(p["rozmiar"] for p in rzeczy)), "", f"{len(rzeczy)} pozycji" + (f", widać {self.NAJWIECEJ} największych" if reszta > 0 else "")))
+                              values=(rozmiar(sum(p["rozmiar"] for p in rzeczy)), "", f"Ile: {len(rzeczy)}" + (f", widać {self.NAJWIECEJ} największych" if reszta > 0 else "")))
             for p in rzeczy[:self.NAJWIECEJ]:
                 i = self.lista.insert(kat, "end", text="", values=(rozmiar(p["rozmiar"]), "" if p.get("sposob") else kiedy_slownie(p["kiedy"]), p.get("opis") or os.path.dirname(p.get("sciezka", ""))))
                 self.rzeczy[i] = p | {"kat": kat}
