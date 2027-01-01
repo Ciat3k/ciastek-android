@@ -399,28 +399,22 @@ def w_watku(tryb):
     w.join(30)
 
 
-KROTKIE = ["Halo, Tom?", "Dobra, idziemy.", "No co ty robisz?", "To jest mój problem.", "Ale on ma list do Emmy."]
-for g in ("brian", "ava", "marek"):
-    for polski in (False, True):
-        calosc = b""
-        for x in KROTKIE:
-            lektor._po_polsku(polski)
-            import asyncio
-            import edge_tts
-            n, tempo, ton = lektor.GLOSY[g]
-            d = Path(tempfile.mkdtemp()) / "k.mp3"
-            try:
-                asyncio.run(edge_tts.Communicate(x, n, rate=tempo, pitch=ton).save(str(d)))
-                calosc += d.read_bytes()
-            except Exception as blad:
-                print("lektor, jezyk", g, polski, repr(blad)[:150])
-        print("lektor, jezyk", g, polski, len(calosc))
-        k64 = base64.b64encode(calosc).decode()
-        for i in range(0, len(k64), 1800):
-            print(f"OBRAZ glos-{g}-{'nowy' if polski else 'stary'} {i:06} {k64[i:i + 1800]}")
 for g in ("brian", "marek"):
     start = time.time()
     print("lektor, czas nagrania", g, lektor.nagraj("Nie wiem, gdzie on jest, ale musimy go znaleźć.", g, os.path.join(tempfile.mkdtemp(), "c.mp3"), 20)[1:], f"{time.time() - start:.1f} s")
+for zapas in (False, True):
+    czasy = []
+    org = lektor._z_zapasem
+    if not zapas:
+        lektor._z_zapasem = lambda _: org(False)
+    for n in range(6):
+        start = time.time()
+        lektor.nagraj(f"To jest zdanie numer {n}, a potem zobaczymy, co będzie dalej.", "marek", os.path.join(tempfile.mkdtemp(), "c.mp3"), 20)
+        czasy.append(round(time.time() - start, 2))
+        time.sleep(1.5)
+    lektor._z_zapasem = org
+    from edge_tts import communicate as kom
+    print("lektor, zapas" if zapas else "lektor, bez zapasu", czasy, getattr(kom.aiohttp, "trafione", "-"))
 w_watku(0)
 w_watku(2)
 try:

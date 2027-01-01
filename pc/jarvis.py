@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 41 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 42 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -85,7 +85,7 @@ MOTYW = ""                  # wyglad Windowsa: "" (nie ruszaj), "auto" (zmienia 
 AKTUALIZACJE = True         # raz dziennie sprawdza nowa wersje na GitHubie, pobiera dopiero po Twoim "tak"
 LIMIT_GRANIA = 0            # po ilu minutach grania przypomnic o przerwie, 0 = nigdy
 KOPIA_CIASTKA = True                       # raz w tygodniu kopia ustawien, notatek i umiejetnosci
-LEKTOR_GLOS = "brian"                      # glos lektora do filmow
+LEKTOR_GLOS = "marek"                      # glos lektora do filmow
 PODPOWIADA = True                          # co dwa dni podpowiada jedna nowa rzecz
 PRZYPOMINA_SPRZATANIE = True                # raz w miesiacu mowi, ile uzbieralo sie smieci
 OSTRZEGA_DYSK = True        # mowi, gdy konczy sie miejsce na dysku
@@ -5659,6 +5659,7 @@ def wlacz_lektora():
         return tlumacz.czytaj(wycinek, "pl"), wycinek.width, int(wycinek.height / .45)
 
     def przetlumacz(nowe, poprzednie):
+        _lektor.zapytania += 1
         tresc = json.dumps({"poprzednie": poprzednie, "nowe": nowe}, ensure_ascii=False)
         for _ in range(2):
             try:
@@ -5687,7 +5688,7 @@ def _po_lektorze(ktory, powod):
     TRYB, _tryb_cichy = _lektor_przed
     postac("wroc")
     o = ktory.opoznienia
-    print(f"(lektor: przeczytane {ktory.ile}, pominięte {ktory.pominiete}" + (f", opóźnienie średnio {sum(o) / len(o):.1f} s, największe {max(o):.1f} s)" if o else ")"))
+    print(f"(lektor: przeczytane {ktory.ile}, pominięte {ktory.pominiete}, zapytań do Gemini {ktory.zapytania}" + (f", opóźnienie średnio {sum(o) / len(o):.1f} s, największe {max(o):.1f} s)" if o else ")"))
     if powod:
         wiadomosci.put(powod)
 
@@ -5722,7 +5723,7 @@ def komendy_nowe(k, oryginal):
         ktory.koniec.set()
         _po_lektorze(ktory, "")
         return "Lektor wyłączony"
-    m = re.fullmatch(r"(?:zmień|inny|następny|pokaż|przełącz) (?:głos )?(?:głosy )?lektor\w*(?: na (\w+))?|inny głos lektora", k)
+    m = re.fullmatch(r"(?:zmie[ńn]i?|inny|następny|pokaż|przełącz) (?:głos )?(?:głosy )?[lr]ektor\w*(?: na (\w+))?", k)
     if m and lektor:
         chce = m.group(1)
         return zmien_lektora(max(lektor.GLOSY, key=lambda g: podobienstwo(chce, g)) if chce else "")
@@ -5841,7 +5842,7 @@ def lokalna_komenda(k, prog=0.76, oryginal=None, wlasne=True):
         TRYB = "rozmowa"
         zapisz_ustawienie("TRYB", TRYB)
         return "Jasne, gadajmy!"
-    if re.match(r"zmień głos|inny głos", k):
+    if re.match(r"(?!.*[lr]ektor)(?:zmień głos|inny głos)", k):
         GLOSY_EDGE.append(GLOSY_EDGE.pop(0))
         zapisz_ustawienie("GLOS_EDGE", GLOSY_EDGE[0])
         return "Teraz mówię tak. Może być?"

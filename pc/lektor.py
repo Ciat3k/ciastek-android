@@ -35,6 +35,26 @@ def podobne(a, b):
     return difflib.SequenceMatcher(None, " ".join(_normy(a)), " ".join(_normy(b))).ratio()
 
 
+def oczysc(tekst):
+    """Usuwa smieci z odczytu: pojedyncze znaki i zbitki bez samoglosek, ktore lektor czytalby jako dziwne slowa."""
+    slowa = []
+    for s in tekst.split():
+        rdzen = re.sub(r"\W", "", s)
+        if not rdzen:
+            if s in ("-", "–", "—") and not slowa:
+                slowa.append(s)
+            continue
+        litery = re.sub(r"[\d_]", "", rdzen)
+        if len(litery) == 1 and not re.search(r"\d", rdzen) and litery.lower() not in "aiouwzyeę":
+            continue
+        if len(litery) > 1 and not re.search(r"[aeiouyąęóäöüéèêàâîôû]", litery, re.I) and not (litery.isupper() and len(litery) < 5) and litery.lower() not in ("hm", "hmm", "mhm", "pst", "pss", "ćśś", "cii", "dr", "mr", "mrs", "nr", "św", "brr", "grr", "psst", "ps", "sms", "krk"):
+            continue
+        if sum(c.isalnum() for c in s) < len(s) * .5 and len(s) > 2:
+            continue
+        slowa.append(s)
+    return " ".join(slowa)
+
+
 def te_same(a, b):
     """Te same slowa, najwyzej z bledami odczytu. 'Pokoj jeden' i 'pokoj dwa' to co innego."""
     return (difflib.SequenceMatcher(None, " ".join(a), " ".join(b)).ratio() > .8 and all(difflib.SequenceMatcher(None, x, y).ratio() >= .5 for x, y in zip(a, b)))
@@ -45,8 +65,10 @@ def wybierz(linie, szer, wys):
     dobre = []
     for tekst, x, y, h, w in linie:
         litery = sum(c.isalpha() for c in tekst)
-        if .25 * szer < x + w / 2 < .75 * szer and litery >= 2 and litery >= len(tekst.replace(" ", "")) * .6 and .015 * wys < h < .2 * wys:
-            dobre.append((y, x, h, tekst.strip()))
+        if x < .53 * szer and x + w > .47 * szer and .2 * szer < x + w / 2 < .8 * szer and litery >= 2 and litery >= len(tekst.replace(" ", "")) * .6 and .015 * wys < h < .2 * wys:
+            tekst = oczysc(tekst)
+            if tekst:
+                dobre.append((y, x, h, tekst))
     dobre.sort()
     grupy = []
     for y, x, h, tekst in dobre:
@@ -219,11 +241,116 @@ def _po_polsku(wlacz):
     communicate.mkssml = (lambda *a, **k: re.sub(r"xml:lang=(['\"])en-US\1", r"xml:lang=\1pl-PL\1", stary(*a, **k))) if wlacz else stary
 
 
+class _Zapas:
+    """Trzyma jedno gotowe polaczenie z serwerem glosu. Samo laczenie trwa czesto dluzej niz nagranie zdania.
+
+    Podstawia sie bibliotece edge_tts zamiast aiohttp, a gdy cos nie pasuje, laczy sie zwyczajnie."""
+    WAZNE = 15                              # po tylu sekundach bezczynnosci serwer moglby je zamknac
+
+    def __init__(self, aiohttp, modul):
+        self._aiohttp, self._modul, self._gotowe, self._ostatnio, self._szykuje = aiohttp, modul, [], 0, False
+        self.trafione = 0
+
+    def __getattr__(self, nazwa):
+        return getattr(self._aiohttp, nazwa)
+
+    def _adres(self):
+        m = self._modul
+        return f"{m.WSS_URL}&ConnectionId={m.connect_id()}&Sec-MS-GEC={m.DRM.generate_sec_ms_gec()}&Sec-MS-GEC-Version={m.SEC_MS_GEC_VERSION}"
+
+    async def _polacz(self, opcje, parametry):
+        sesja = self._aiohttp.ClientSession(**opcje)
+        try:
+            return sesja, await sesja.ws_connect(self._adres(), **parametry)
+        except BaseException:
+            await sesja.close()
+            raise
+
+    async def _szykuj(self, opcje, parametry):
+        """Odnawia zapas, dopoki lektor mowi."""
+        import asyncio
+        try:
+            while time.time() - self._ostatnio < 40:
+                if self._gotowe and (self._gotowe[0][1].closed or time.time() - self._gotowe[0][2] > self.WAZNE):
+                    await self._zamknij(self._gotowe.pop())
+                if not self._gotowe:
+                    self._gotowe.append((*await self._polacz(opcje, parametry), time.time()))
+                await asyncio.sleep(.1)
+        except Exception:
+            pass
+        finally:
+            self._szykuje = False
+            while self._gotowe:
+                await self._zamknij(self._gotowe.pop())
+
+    @staticmethod
+    async def _zamknij(p):
+        try:
+            await p[1].close()
+        finally:
+            await p[0].close()
+
+    def ClientSession(self, **opcje):
+        zapas = self
+
+        class Polaczenie:
+            async def __aenter__(self):
+                import asyncio
+                zapas._ostatnio = time.time()
+                self.p = None
+                if zapas._gotowe and not zapas._gotowe[0][1].closed and time.time() - zapas._gotowe[0][2] < zapas.WAZNE:
+                    self.p = zapas._gotowe.pop()
+                    zapas.trafione += 1
+                if not zapas._szykuje:
+                    zapas._szykuje = True
+                    zapas._zadanie = asyncio.get_running_loop().create_task(zapas._szykuj(opcje, self.parametry))
+                if self.p is None:
+                    self.p = await zapas._polacz(opcje, self.parametry)
+                return self.p[1]
+
+            async def __aexit__(self, *_):
+                await zapas._zamknij(self.p)
+
+        class Sesja:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                return None
+
+            def ws_connect(self, adres, **parametry):
+                x = Polaczenie()
+                x.parametry = parametry
+                return x
+        return Sesja()
+
+
+_petla = None
+
+
+def _wykonaj(zadanie):
+    """Wszystkie nagrania ida w jednej petli, zeby mogly dzielic gotowe polaczenie."""
+    global _petla
+    import asyncio
+    if _petla is None:
+        _petla = asyncio.new_event_loop()
+        threading.Thread(target=_petla.run_forever, daemon=True).start()
+    return asyncio.run_coroutine_threadsafe(zadanie, _petla).result(25)
+
+
+def _z_zapasem(wlacz):
+    from edge_tts import communicate
+    import aiohttp
+    if not wlacz:
+        communicate.aiohttp = aiohttp
+    elif not isinstance(communicate.aiohttp, _Zapas):
+        communicate.aiohttp = _Zapas(aiohttp, communicate)
+
+
 def nagraj(tekst, glos, plik, szybciej=0):
     """Zapisuje zdanie do mp3. Zwraca (plik, od, do) w sekundach, bo na koncu jest prawie sekunda ciszy.
 
     Gdy wybrany glos nie odpowiada, probuje inaczej, a na koncu bierze Marka."""
-    import asyncio
     import edge_tts
 
     async def pobierz(nazwa, tempo, ton):
@@ -236,13 +363,14 @@ def nagraj(tekst, glos, plik, szybciej=0):
                     od = c["offset"] / 1e7 if od is None else od
                     do = max(do, (c["offset"] + c["duration"]) / 1e7)
         return max(0, (od or 0) - .05), do + .15 if do else 0
-    for g, polski in ((glos, True), (glos, False), ("marek", False)):
+    for g, polski, zapas in ((glos, True, True), (glos, False, False), ("marek", False, False)):
         nazwa, tempo, ton = GLOSY.get(g, GLOSY["brian"])
         try:
             _po_polsku(polski)
-            return (plik, *asyncio.run(pobierz(nazwa, f"{int(tempo[:-1]) + szybciej:+d}%", ton)))
+            _z_zapasem(zapas)
+            return (plik, *_wykonaj(pobierz(nazwa, f"{int(tempo[:-1]) + szybciej:+d}%", ton)))
         except Exception as blad:
-            print(f"(lektor, głos {g}{' po polsku' if polski else ''}: {type(blad).__name__})")
+            print(f"(lektor, głos {g}{' z zapasem' if zapas else ''}: {type(blad).__name__})")
     raise RuntimeError("głos lektora nie działa")
 
 
@@ -297,7 +425,7 @@ class Lektor:
         self.patrz, self.tlumacz, self.obce, self.glos, self.po_koncu = patrz, tlumacz, obce, glos, koniec
         self.nagraj, self.graj, self.przyciszanie = nagraj, graj, przyciszanie or Przyciszanie()
         self.koniec, self.kwestie, self.nagrane, self.powod = threading.Event(), queue.Queue(), queue.Queue(4), ""
-        self.poprzednie, self.jezyk, self.ile, self.pominiete, self.opoznienia = [], Jezyk(), 0, 0, []
+        self.poprzednie, self.jezyk, self.ile, self.pominiete, self.opoznienia, self.zapytania = [], Jezyk(), 0, 0, [], 0
 
     def zacznij(self):
         for f in (self._czytaj_ekran, self._przygotuj, self._mow):
