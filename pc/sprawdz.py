@@ -368,12 +368,12 @@ def patrz():
 
 
 l = lektor.Lektor(patrz, lambda n, p: (tlumaczone.extend(n), ["Kwestia numer " + str(len(tlumaczone))] * len(n))[1], tlumacz.obce, lambda: "brian", koniec_l.append,
-                  graj=lambda plik, stop: czytane.append((time.time(), os.path.getsize(plik))))
+                  graj=lambda plik, stop: czytane.append((round(plik[1], 2), round(plik[2], 2), os.path.getsize(plik[0]))))
 l.zacznij()
 time.sleep(18)
 l.koniec.set()
 time.sleep(1)
-print("lektor:", tlumaczone, czytane, koniec_l, "| przyciszanie dziala:", l.przyciszanie.dziala)
+print("lektor:", tlumaczone, czytane, "opoznienia", [round(x, 1) for x in l.opoznienia], tlumacz.jezyk_czytania("pl"), koniec_l, "| przyciszanie dziala:", l.przyciszanie.dziala)
 assert [x.split()[0] for x in tlumaczone] == ["Where", "I", "He"] and len(czytane) >= 2
 film.kill()
 probka_mp3 = lektor.nagraj(lektor.PROBKA, "brian", os.path.join(tempfile.mkdtemp(), "y.mp3"))
@@ -399,6 +399,28 @@ def w_watku(tryb):
     w.join(30)
 
 
+KROTKIE = ["Halo, Tom?", "Dobra, idziemy.", "No co ty robisz?", "To jest mój problem.", "Ale on ma list do Emmy."]
+for g in ("brian", "ava", "marek"):
+    for polski in (False, True):
+        calosc = b""
+        for x in KROTKIE:
+            lektor._po_polsku(polski)
+            import asyncio
+            import edge_tts
+            n, tempo, ton = lektor.GLOSY[g]
+            d = Path(tempfile.mkdtemp()) / "k.mp3"
+            try:
+                asyncio.run(edge_tts.Communicate(x, n, rate=tempo, pitch=ton).save(str(d)))
+                calosc += d.read_bytes()
+            except Exception as blad:
+                print("lektor, jezyk", g, polski, repr(blad)[:150])
+        print("lektor, jezyk", g, polski, len(calosc))
+        k64 = base64.b64encode(calosc).decode()
+        for i in range(0, len(k64), 1800):
+            print(f"OBRAZ glos-{g}-{'nowy' if polski else 'stary'} {i:06} {k64[i:i + 1800]}")
+for g in ("brian", "marek"):
+    start = time.time()
+    print("lektor, czas nagrania", g, lektor.nagraj("Nie wiem, gdzie on jest, ale musimy go znaleźć.", g, os.path.join(tempfile.mkdtemp(), "c.mp3"), 20)[1:], f"{time.time() - start:.1f} s")
 w_watku(0)
 w_watku(2)
 try:

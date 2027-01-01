@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 40 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 41 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -5652,8 +5652,11 @@ def wlacz_lektora():
         szer, wys = obraz.size
         if szer < 300 or wys < 200:
             return None
-        wycinek = obraz.crop((0, int(wys * .55), szer, wys))
-        return tlumacz.czytaj(wycinek, "pl"), szer, wys
+        wycinek = obraz.crop((int(szer * .08), int(wys * .55), int(szer * .92), wys))
+        if wycinek.width > 1100:            # mniejszy obrazek czyta sie szybciej, a napisy i tak sa duze
+            skala = 1100 / wycinek.width
+            wycinek = wycinek.resize((1100, int(wycinek.height * skala)))
+        return tlumacz.czytaj(wycinek, "pl"), wycinek.width, int(wycinek.height / .45)
 
     def przetlumacz(nowe, poprzednie):
         tresc = json.dumps({"poprzednie": poprzednie, "nowe": nowe}, ensure_ascii=False)
@@ -5665,6 +5668,7 @@ def wlacz_lektora():
                 continue
         return []
     _lektor_przed = (TRYB, _tryb_cichy)
+    print("(lektor:", lektor.NAZWY[LEKTOR_GLOS] + ", czytanie ekranu:", tlumacz.jezyk_czytania("pl") + ")")
     nowy = lektor.Lektor(patrz, przetlumacz, tlumacz.obce, lambda: LEKTOR_GLOS, lambda powod: _po_lektorze(nowy, powod))
     _lektor = nowy
     powiedz("Włączam lektora. Włącz w filmie napisy, najlepiej polskie, a ja będę je czytał. Żeby skończyć, powiedz: Ciastek, wyłącz lektora")
@@ -5682,7 +5686,8 @@ def _po_lektorze(ktory, powod):
     _lektor = None
     TRYB, _tryb_cichy = _lektor_przed
     postac("wroc")
-    print(f"(lektor: przeczytane kwestie: {ktory.ile})")
+    o = ktory.opoznienia
+    print(f"(lektor: przeczytane {ktory.ile}, pominięte {ktory.pominiete}" + (f", opóźnienie średnio {sum(o) / len(o):.1f} s, największe {max(o):.1f} s)" if o else ")"))
     if powod:
         wiadomosci.put(powod)
 
@@ -5696,7 +5701,7 @@ def zmien_lektora(nazwa=""):
     if _lektor:
         return f"Lektor: {lektor.NAZWY[LEKTOR_GLOS]}"
     try:
-        plik = w_tle(lektor.nagraj, f"Nazywam się {lektor.NAZWY[LEKTOR_GLOS].split()[0].rstrip(',')}. {lektor.PROBKA}", LEKTOR_GLOS, os.path.join(TEMP, "ciastek_lektor.mp3"))
+        plik, _, _ = w_tle(lektor.nagraj, f"Nazywam się {lektor.NAZWY[LEKTOR_GLOS].split()[0].rstrip(',')}. {lektor.PROBKA}", LEKTOR_GLOS, os.path.join(TEMP, "ciastek_lektor.mp3"))
         odtworz_mp3(plik)
     except (OSError, RuntimeError, ImportError) as blad:
         print("(lektor:", repr(blad)[:200] + ")")
@@ -5710,7 +5715,7 @@ def komendy_nowe(k, oryginal):
         return NIE_ZNAM
     if re.fullmatch(r"(?:(?:włącz|uruchom|zrób|daj|zacznij|odpal) )?(?:mi )?(?:tryb )?lektor(?:a|em)?(?: do (?:filmu|serialu))?|(?:bądź|zostań|rób|będziesz)(?: mi| moim| dla mnie)? (?:za )?(?:moim )?lektor(?:em|a)|czytaj (?:mi )?(?:na głos )?(?:te )?napisy(?: na głos| z filmu)?", k):
         return wlacz_lektora() if lektor else NIE_ZNAM
-    if re.fullmatch(r"(?:wyłączy?|zakończ|skończ|zatrzymaj|koniec|stop)(?: tego| tryb)? lektor\w*|(?:przestań|skończ|nie) (?:już )?(?:czytać|czytaj) (?:tych |te )?napis\w*", k):
+    if re.fullmatch(r"(?:wyłączy?|zakończ|skończ|zatrzymaj|koniec|stop)(?: tego| tryb)? [lr]ektor\w*|(?:przestań|skończ|nie) (?:już )?(?:czytać|czytaj) (?:tych |te )?napis\w*", k):
         if not _lektor:
             return "Lektor jest wyłączony"
         ktory = _lektor

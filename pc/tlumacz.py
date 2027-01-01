@@ -49,6 +49,16 @@ def czytaj(obraz, jezyk="en-US"):
     return wynik
 
 
+def jezyk_czytania(chciany):
+    try:
+        from winrt.windows.globalization import Language
+        from winrt.windows.media.ocr import OcrEngine
+        silnik = OcrEngine.try_create_from_language(Language(chciany)) if OcrEngine.is_language_supported(Language(chciany)) else OcrEngine.try_create_from_user_profile_languages()
+        return silnik.recognizer_language.language_tag if silnik else "brak"
+    except Exception as blad:
+        return repr(blad)[:80]
+
+
 def sklej(linie):
     """Laczy linijki jednego zdania, np. napis w dwoch wierszach."""
     wynik = []
