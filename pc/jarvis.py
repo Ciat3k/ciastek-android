@@ -2421,8 +2421,11 @@ def ostatni_plugin():
 
 def _spytaj(pytanie, funkcja):
     global czeka_na
-    funkcja.dokladnie = pytanie              # odpowiedz przepisze Gemini, bo lokalne rozpoznawanie nie zna slow jak Spigot
-    czeka_na = (funkcja, time.time() + 90)
+
+    def odp(k):                             # nowa prosba o plugin to nie odpowiedz na stare pytanie
+        return None if re.match(r"(?:\w+ )?(?:zrób|napisz|stwórz|zbuduj|popraw)\b.*\b(?:plugin|plagin|wtyczk)", k) else funkcja(k)
+    odp.dokladnie = pytanie                  # odpowiedz przepisze Gemini, bo lokalne rozpoznawanie nie zna slow jak Spigot
+    czeka_na = (odp, time.time() + 90)
     return pytanie
 
 

@@ -323,7 +323,7 @@ import zipfile  # noqa: E402
 baza = Path(tempfile.mkdtemp()) / "Zażółć folder"
 najnowsza = max(pluginy.wersje("Paper"), key=pluginy.krotka)
 print("plugin, wersje:", sorted(pluginy.wersje("Paper"), key=pluginy.krotka)[-8:], sorted(pluginy.wersje("Spigot"), key=pluginy.krotka)[-6:])
-for silnik, wersja in (("Paper", najnowsza), ("Paper", "1.21.4"), ("Purpur", "1.20.1"), ("Paper", "1.16.5"), ("Spigot", "1.8.8"), ("Spigot", "1.21.4"), ("Spigot", max(pluginy.wersje("Spigot"), key=pluginy.krotka))):
+for silnik, wersja in (("Paper", najnowsza), ("Paper", "1.21.4"), ("Purpur", "1.20.1"), ("Paper", "1.16.5"), ("Spigot", "1.8.8"), ("Spigot", "1.12.2"), ("Spigot", "1.14.4"), ("Spigot", "1.21.4"), ("Spigot", max(pluginy.wersje("Spigot"), key=pluginy.krotka))):
     p = pluginy.rozbierz(json.dumps(odp))
     folder = baza / (silnik + wersja)
     folder.mkdir(parents=True)

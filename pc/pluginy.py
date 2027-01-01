@@ -229,7 +229,7 @@ def rozbierz(surowe):
         raise ValueError("Odpowiedź nie była obiektem JSON.")
     if not d.get("pliki"):
         raise BladPluginu("Tego pluginu nie zrobię. " + str(d.get("jak") or "")[:200])
-    nazwa = re.sub(r"[^A-Za-z0-9]", "", str(d.get("nazwa") or ""))[:30] or "Plugin"
+    nazwa = re.sub(r"[^A-Za-z0-9]", "", str(d.get("nazwa") or "").translate(str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ", "acelnoszzACELNOSZZ")))[:30] or "Plugin"
     pliki = {}
     for p in d["pliki"] if isinstance(d["pliki"], list) else []:
         if not isinstance(p, dict):
@@ -287,6 +287,11 @@ def plugin_yml(p, wydanie, wersja):
 
 def pom(p, wydanie, wersja, api, paper):
     grupa, nazwa = ("io.papermc.paper", "paper-api") if paper else ("org.spigotmc", "spigot-api")
+    # Stare Spigot API wskazuje na czesc, ktorej nie ma juz w sieci. Podstawia nowsza, zgodna
+    bez = "<exclusions><exclusion><groupId>net.md-5</groupId><artifactId>bungeecord-chat</artifactId></exclusion></exclusions>"
+    czat = "\n    <dependency><groupId>net.md-5</groupId><artifactId>bungeecord-chat</artifactId><version>1.16-R0.4</version><scope>provided</scope></dependency>"
+    if krotka(wersja) >= (1, 16):
+        bez = czat = ""
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
@@ -298,7 +303,7 @@ def pom(p, wydanie, wersja, api, paper):
     <repository><id>{'papermc' if paper else 'spigotmc'}</id><url>{PAPER if paper else SPIGOT}</url></repository>
   </repositories>
   <dependencies>
-    <dependency><groupId>{grupa}</groupId><artifactId>{nazwa}</artifactId><version>{escape(api)}</version><scope>provided</scope></dependency>
+    <dependency><groupId>{grupa}</groupId><artifactId>{nazwa}</artifactId><version>{escape(api)}</version><scope>provided</scope>{bez}</dependency>{czat}
   </dependencies>
   <build>
     <finalName>{escape(p['nazwa'])}</finalName>
