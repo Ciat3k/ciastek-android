@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 final class Slownik {
     private static final String[] PODOBNE = {"iltjłfí", "oceaęóąćdhb", "rpnmvuńk", "gqyj", "zsżźś"};
     private static final Set<String> KONCOWKI = new HashSet<>(Arrays.asList("by byś my mi nie ci ją na go mu ty bym byście aby ta to te li ny wy ne ach cie cię a i u o w z".split(" ")));
-    private static final String OBCE = "àèìòùåøæâîêôûëïșțöäüšžčđỷýÂÎÊÔÛËÏȘȚÖÄÜŠŽČÝ", ZA_OBCE = "aeiouaóeaieoueistóąuśżćdyyAIEOUEISTÓĄUŚŻĆY";
+    private static final String OBCE = "àèìòùåøæâîêôûëïșțöäüšžčđỷýÂÎÊÔÛËÏȘȚÖÄÜŠŽČÝậạăệẹěėñňőōỏớộọāēıħřťďľĺğűů", ZA_OBCE = "aeiouaóeaieoueistóąuśżćdyyAIEOUEISTÓĄUŚŻĆYąąąęęęęńńóóóóóóaeihrtdłlguu";
 
     private final Map<String, Integer> miejsce = new HashMap<>(300_000);
     private final Map<String, String> zOgonkami = new HashMap<>(90_000);      // bez ogonków -> najczęstsze takie słowo, gdy ma ogonki
@@ -111,7 +111,7 @@ final class Slownik {
     private static final Set<String> PRZEDROSTKI = new HashSet<>(Arrays.asList("po pod prze przy nad od na za do wy roz bez ob".split(" ")));
     private static final Map<String, String> SKLEJONE = new HashMap<>();
     static {
-        for (String s : "aty=a ty;aco=a co;onim=o nim;oniej=o niej;znim=z nim;znimi=z nimi;znią=z nią;wnim=w nim;wgrę=w grę;wogóle=w ogóle;ijestem=i jestem;toma=to ma;tonie=to nie;ito=i to;ico=i co;ajak=a jak;ale=ale;lle=ile;iest=jest;cheę=chcę;choę=chcę;sip=się;sle=się;sięo=się;lo=i o;le=ile;anie=a nie;sa=są;wasnie=właśnie;waśnie=właśnie;wiaśnie=właśnie;wiasnie=właśnie;własnie=właśnie;sięe=się;coš=coś".split(";"))
+        for (String s : "aty=a ty;aco=a co;onim=o nim;oniej=o niej;znim=z nim;znimi=z nimi;znią=z nią;wnim=w nim;wgrę=w grę;wogóle=w ogóle;ijestem=i jestem;toma=to ma;tonie=to nie;ito=i to;ico=i co;ajak=a jak;ale=ale;lle=ile;iest=jest;cheę=chcę;choę=chcę;sip=się;sle=się;sięo=się;slę=się;nle=nie;ldę=idę;poco=po co;pojco=po co;naprawdą=naprawdę;lo=i o;le=ile;anie=a nie;sa=są;wasnie=właśnie;waśnie=właśnie;wiaśnie=właśnie;wiasnie=właśnie;własnie=właśnie;sięe=się;coš=coś".split(";"))
             SKLEJONE.put(s.substring(0, s.indexOf('=')), s.substring(s.indexOf('=') + 1));
     }
 

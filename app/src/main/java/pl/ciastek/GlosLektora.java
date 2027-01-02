@@ -129,8 +129,28 @@ final class GlosLektora {
         robi.execute(() -> silnik.generate("Tak.", 0, 1f));          // pierwsze zdanie zawsze trwa najdłużej
     }
 
+    /** Zostawia tylko polskie litery, cyfry i zwykłe znaki. Silnik głosu potrafi się wywrócić na obcej literze, np. na "ậ" na końcu słowa. */
+    static String bezpieczny(String t) {
+        t = Slownik.bezObcych(t);
+        StringBuilder o = new StringBuilder();
+        for (int i = 0; i < t.length(); i++) {
+            char z = t.charAt(i);
+            if (z > 127 && "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ…".indexOf(z) < 0) {
+                z = z == '’' ? '\'' : z == '–' || z == '—' ? '-' : java.text.Normalizer.normalize(String.valueOf(z), java.text.Normalizer.Form.NFD).charAt(0);
+                if (z > 127) z = ' ';
+            }
+            o.append(z >= 'a' && z <= 'z' || z >= 'A' && z <= 'Z' || z >= '0' && z <= '9' || z > 127 || " .,;:?!'%-".indexOf(z) >= 0 ? z : ' ');
+        }
+        return o.toString().replaceAll("\\s+", " ").trim();
+    }
+
     /** Ustawia kwestię w kolejce. Po każdej, także nieudanej, woła poKwestii. Zdania gra od razu, gdy są gotowe. */
     void mow(String t, float tempo) {
+        t = bezpieczny(t);
+        if (!t.matches("(?s).*[\\p{L}\\d].*")) {
+            poKwestii.run();
+            return;
+        }
         List<Uczucia.Kawalek> l = uczucia ? Uczucia.podziel(t) : java.util.Collections.singletonList(new Uczucia.Kawalek(t.replace("…", "."), "", 0));
         if (l.isEmpty()) {
             poKwestii.run();
