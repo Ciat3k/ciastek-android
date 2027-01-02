@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 final class Wymowa {
     private static final Map<String, String> IMIONA = new LinkedHashMap<>();
     static {
-        for (String s : ("aaron=eron;abby=abi;abigail=abigejl;adrian=adrian;aidan=ejden;aiden=ejden;alice=alis;amy=ejmi;andrew=endriu;andy=endi;angela=andżela;angie=endżi;annie=ani;anthony=antoni;archie=arczi;ashley=eszli;austin=ostin;"
+        for (String s : ("aaron=eron;abby=abi;abigail=abigejl;adrian=adrian;aidan=ejden;aiden=ejden;alice=alis;amy=ejmi;andrew=endriu;andy=endi;angela=andżela;angelica=andżelika;angelina=andżelina;andrews=endrius;angie=endżi;annie=ani;anthony=antoni;archie=arczi;ashley=eszli;austin=ostin;"
                 + "barry=bary;becky=beki;beth=bet;betty=beti;billy=bili;blake=blejk;bobby=bobi;brandon=brendon;brian=brajan;bruce=brus;bryan=brajan;caitlin=kejtlin;caleb=kejleb;cameron=kameron;carl=karl;carol=karol;caroline=karolajn;"
                 + "casey=kejsi;cathy=kefi;charles=czarls;charlie=czarli;charlotte=szarlot;chase=czejs;chelsea=czelsi;chloe=kloi;chris=kris;christian=kristian;christine=kristin;christopher=kristofer;chuck=czak;claire=kler;clark=klark;"
                 + "claude=klod;cody=kodi;cole=kol;colin=kolin;connor=konor;courtney=kortni;craig=krejg;crystal=kristal;cynthia=syntia;daisy=dejzi;dale=dejl;danny=deni;darren=daren;dave=dejw;david=dejwid;dean=din;debbie=debi;debra=debra;"
@@ -32,19 +32,27 @@ final class Wymowa {
                 + "tammy=tami;taylor=tejlor;terry=tery;theo=tio;theresa=teresa;thomas=tomas;tiffany=tifani;tim=tim;timothy=timoti;tina=tina;toby=tobi;todd=tod;tommy=tomi;tony=toni;tracy=trejsi;travis=trewis;trevor=trewor;tucker=taker;tyler=tajler;"
                 + "vanessa=wanesa;vernon=wernon;veronica=weronika;vicky=wiki;victor=wiktor;victoria=wiktoria;vince=wins;vincent=wincent;violet=wajolet;virginia=wirdżinia;walter=łolter;wanda=wanda;warren=łoren;wayne=łejn;wendy=łendi;wesley=łesli;"
                 + "will=łil;william=łiliam;willie=łili;zach=zak;zachary=zakari;zoe=zołi;cooper=kuper;geller=geler;johnson=dżonson;jones=dżołns;miller=miler;moore=mur;smith=smif;white=łajt;wilson=łilson;washington=łoszington;"
-                + "youtube=jutub;brockton=brokton;boston=boston;texas=teksas;chicago=szikago;jersey=dżerzi;york=jork;hollywood=holiłud;las vegas=las wegas").split(";")) {
+                + "youtube=jutub;brockton=brokton;boston=boston;texas=teksas;conan=konan;tug=tag;patricia=patrisza;marines=marins;orlando=orlando;bob=bob;cole's=kols;taurus=taurus;chicago=szikago;jersey=dżerzi;york=jork;hollywood=holiłud;las vegas=las wegas").split(";")) {
             int i = s.indexOf('=');
             IMIONA.put(s.substring(0, i), s.substring(i + 1));
         }
     }
+    private static final String NIEPEWNE = "\u0001";
+    private static final Set<String> POLSKIE = new java.util.HashSet<>(java.util.Arrays.asList("willa", "willi", "willą", "willę", "pola", "marka", "rana", "rany", "sama", "jona", "roya"));
     private static final Pattern KONCOWKA = Pattern.compile("(.{2,}?)(?:['’])?(a|owi|em|iem|u|ie|y|i|ą|ę|o|ów|ami|om|go|mu|m)");
     private static final Pattern SLOWO = Pattern.compile("\\p{L}+(?:['’]\\p{Ll}{1,4})?");
 
-    private final Map<String, String> wlasne = new LinkedHashMap<>();        // od użytkownika i od AI
+    private final Map<String, String> wlasne = new LinkedHashMap<>();        // od AI, więc dopiero po liście wyżej
+    private final Map<String, String> moje = new LinkedHashMap<>();          // od użytkownika, ważniejsze niż wszystko
     private final Set<String> nieznane = new LinkedHashSet<>();
 
     /** zapis: "wayne=łejn;del=del" */
-    Wymowa(String zapis) { dodaj(zapis); }
+    Wymowa(String zapis, String uzytkownika) {
+        dodaj(uzytkownika);
+        moje.putAll(wlasne);
+        wlasne.clear();
+        dodaj(zapis);
+    }
 
     synchronized void dodaj(String zapis) {
         for (String s : zapis.split("[;\\n]")) {
@@ -72,32 +80,43 @@ final class Wymowa {
         return l.size() > 12 ? l.subList(0, 12) : l;
     }
 
-    private String znajdz(String male) {
-        String w = wlasne.get(male);
-        return w != null ? w : IMIONA.get(male);
-    }
+    private static String znajdz(Map<String, String> skad, String male) { return skad.get(male); }
+
+    /** Czy to imię z listy, także odmienione. */
+    static boolean znane(String male) { return male.length() > 2 && imie(IMIONA, male) != null; }
 
     /** null, gdy nie zna tego imienia. */
     private synchronized String imie(String s) {
-        String male = s.toLowerCase(Tekst.PL).replace('’', '\''), w = znajdz(male);
+        for (Map<String, String> skad : java.util.Arrays.asList(moje, IMIONA, wlasne)) {
+            String w = imie(skad, s.toLowerCase(Tekst.PL).replace('’', '\''));
+            if (w != null) return w;
+        }
+        return null;
+    }
+
+    private static String imie(Map<String, String> skad, String male) {
+        String w = znajdz(skad, male);
         if (w != null) return w;
         int ap = male.indexOf('\'');
         if (ap > 0) {
-            w = znajdz(male.substring(0, ap));
+            w = znajdz(skad, male.substring(0, ap));
             return w == null ? null : odmien(w, male.substring(ap + 1));
         }
         Matcher m = KONCOWKA.matcher(male);
-        if (!m.matches()) return null;
+        if (!m.matches()) return male.length() > 4 && male.matches(".*[xslz]") ? znajdz(skad, male.substring(0, male.length() - 1)) : null;      // "Waynex": litera z tła
         for (int i = 1; i < 4 && i < male.length() - 1; i++) {       // "Darrena" to "Darren" i "a"
             String rdzen = male.substring(0, male.length() - i), k = male.substring(male.length() - i);
-            if (rdzen.length() > 2 && k.matches("a|owi|em|iem|u|ie|y|i|ą|ę|o|ów|ami|om|go|mu|m") && (w = znajdz(rdzen)) != null) return odmien(w, k);
+            if (rdzen.length() > 2 && k.matches("a|owi|em|iem|u|ie|y|i|ą|ę|o|ów|ami|om|go|mu|m") && (w = znajdz(skad, rdzen)) != null) return odmien(w, k);
+            if (rdzen.length() > 2 && k.matches("a|owi|em|iem|ie|i|ą|ę|m") && (w = znajdz(skad, rdzen + "e")) != null) return NIEPEWNE + odmien(w, k);      // "Waynie"
         }
-        String a = znajdz(male.substring(0, male.length() - 1) + "a");       // "Kyrę", "Kyry"
+        String a = znajdz(skad, male.substring(0, male.length() - 1) + "a");       // "Kyrę", "Kyry"
+        if (a == null && (a = znajdz(skad, male + "a")) != null) return a.endsWith("a") ? a.substring(0, a.length() - 1) + "y" : a;      // "Patrici"
         return a != null && a.endsWith("a") && male.matches(".*[ęąyio]") ? a.substring(0, a.length() - 1) + male.charAt(male.length() - 1) : null;
     }
 
     private static String odmien(String w, String k) {
         if (w.endsWith("i") && k.matches("i?ego|iemu|im")) return w + k.substring(k.startsWith("i") ? 1 : 0);
+        if (k.equals("m") && w.matches(".*[^aeiouyąęó]")) return w + "em";       // "Waynem"
         return w + k;
     }
 
@@ -110,7 +129,8 @@ final class Wymowa {
             String s = m.group();
             String w = null;
             if (Character.isUpperCase(s.charAt(0)) && s.length() > 1) {
-                w = imie(s);
+                w = POLSKIE.contains(s.toLowerCase(Tekst.PL)) ? null : imie(s);
+                if (w != null && w.startsWith(NIEPEWNE)) w = slownik != null && slownik.czeste(s.toLowerCase(Tekst.PL)) ? null : w.substring(1);      // "Jakie" to nie odmieniony Jake
                 boolean poczatek = t.substring(0, m.start()).matches("(?s).*[.?!…:-]\\s*|\\s*");
                 String rdzen = s.toLowerCase(Tekst.PL).replaceAll("['’].*", "");
                 if (w == null && !s.equals(s.toUpperCase(Tekst.PL)) && rdzen.length() > 2 && rdzen.matches("[a-zéöüäáíóñç]+") && (s.length() > rdzen.length() || !poczatek && (slownik == null || !slownik.zwykle(rdzen))))
@@ -129,7 +149,7 @@ final class Wymowa {
         t = t.replaceAll("[=•·_*~|/\\\\<>^]", " ").replaceAll("\\s+", " ").trim();
         t = t.replaceAll("([.?!…])0 (?=\\p{L})", "$1 O ");
         t = t.replaceAll("(?<=\\p{L})([.…]+|[?!]+)[\\p{Ll}\\d]{1,2}(?=$| -| ?\\p{Lu})", "$1");        // "bardzo.a"
-        t = t.replaceAll("(?<=\\p{L})\\.(?=\\p{Ll})", " ").replaceAll("(?<=\\p{L}),(?=\\p{L})", ", ").replaceAll("(?<=\\p{L}),? ?\\.,(?=\\s|$)", ".");
+        t = t.replaceAll("(?<=\\p{L})\\.(?=\\p{Ll})", " ").replaceAll("(?<=\\p{L}),(?=\\p{Ll})", " ").replaceAll("(?<=\\p{L}),(?=\\p{Lu})", ", ").replaceAll("(?<=\\p{L}),? ?\\.,(?=\\s|$)", ".");
         Matcher m = Pattern.compile("[.,;:?!…]{2,}").matcher(t);     // kilka znaków naraz: zostaje jeden, najważniejszy
         StringBuffer o = new StringBuffer();
         while (m.find()) {

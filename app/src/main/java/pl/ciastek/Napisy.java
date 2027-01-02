@@ -149,7 +149,7 @@ final class Napisy {
                 Linia b = zostalo.get(i);
                 int przerwa = b.x - a.x - a.szer, lewo = a.x, prawo = Math.max(a.x + a.szer, b.x + b.szer);
                 double h = Math.max(a.wys, b.wys);
-                boolean wiersz = Math.abs(a.y + a.wys / 2.0 - b.y - b.wys / 2.0) < h * .4 && Math.min(a.wys, b.wys) > h * .55 && przerwa > -h * .5;
+                boolean wiersz = Math.abs(a.y + a.wys / 2.0 - b.y - b.wys / 2.0) < h * .6 && Math.min(a.wys, b.wys) > h * .55 && przerwa > -h * .3;
                 // Daleki kawałek bierze tylko wtedy, gdy razem są równo na środku, jak napis
                 if (wiersz && (przerwa < h || przerwa < h * 10 && Math.abs((lewo + prawo) / 2.0 / szer - .5) < .03)) {
                     int gora = Math.min(a.y, b.y), dol = Math.max(a.y + a.wys, b.y + b.wys);
@@ -225,7 +225,7 @@ final class Napisy {
     }
 
     static String litery(List<String> l) {
-        return java.text.Normalizer.normalize(String.join("", l).replace('ł', 'l'), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        return java.text.Normalizer.normalize(String.join("", l).replace('ł', 'l'), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").replace('g', 'c');      // tylko do porównań, a G i C czytnik często myli
     }
 
     static boolean teSame(List<String> a, List<String> b) {
@@ -304,7 +304,7 @@ final class Napisy {
     /** Ten sam napis, w którym jeden z odczytów zgubił albo przekręcił słowa. "Otwórz pokój jeden" i "pokój dwa" to co innego. */
     static boolean wariant(List<String> stare, List<String> nowe) {
         int n = stare.size(), m = nowe.size(), dl = litery(stare).length(), dn = litery(nowe).length();
-        if (n == 0 || m == 0 || Math.min(dl, dn) < 8) return false;
+        if (n == 0 || m == 0 || Math.min(dl, dn) < (Math.min(n, m) > 1 ? 6 : 8)) return false;
         int[][] d = new int[n + 1][m + 1];
         boolean ostatnie = false;
         for (int i = 1; i <= n; i++) for (int j = 1; j <= m; j++) {
@@ -316,12 +316,27 @@ final class Napisy {
         return d[n][m] >= .8 * Math.min(dl, dn) && d[n][m] >= .4 * Math.max(dl, dn) && (ostatnie || dn < dl && m < n);      // z nowym końcem to dalszy ciąg
     }
 
+    private static List<String> posortowane(List<String> l) {
+        List<String> w = new ArrayList<>(l);
+        java.util.Collections.sort(w);
+        return w;
+    }
+
+    /** Skończone zdanie, za którym pojawił się kawałek tekstu z tła. */
+    private static boolean zOgonem(String stary, String nowy) {
+        List<String> a = slowa(stary), b = slowa(nowy);
+        if (a.size() < 2 || !stary.matches(".*[.?!…]") || nowy.matches(".*[.?!…,:]")) return false;
+        for (int k = Math.max(1, a.size() - 1); k <= a.size() + 1 && k < b.size(); k++)
+            if (litery(b.subList(k, b.size())).length() < 7 && (teSame(a, b.subList(0, k)) || wariant(a, b.subList(0, k)))) return true;
+        return false;
+    }
+
     private static double ocena(String t) { return slownik == null || !poPolsku ? t.length() : slownik.ocena(t); }
 
     private boolean juzBylo(List<String> n, double t) {
         for (Powiedziana p : powiedziane) {
             if (t - p.kiedy > pamieta(n.size())) continue;
-            boolean ta = teSame(p.slowa, n);
+            boolean ta = teSame(p.slowa, n) || n.size() > 1 && t - p.kiedy < 3.5 && teSame(posortowane(p.slowa), posortowane(n));      // "skąd? Niby"
             for (int d = Math.max(1, n.size() - 1); !ta && d <= Math.min(p.slowa.size(), n.size() + 1); d++)
                 for (int i = 0; !ta && i + d <= p.slowa.size(); i++) ta = teSame(p.slowa.subList(i, i + d), n);
             if (ta || t - p.kiedy < 3.5 && wariant(p.slowa, n) || t - p.kiedy < 1.8 && prawieTeSame(p.slowa, n)) {
@@ -376,7 +391,7 @@ final class Napisy {
     List<String> widac(List<String> linie, double t, boolean pewne, int[] k) {
         List<String> wynik = new ArrayList<>();
         String nowy = String.join(" ", bezStalych(linie, t));
-        boolean ten = !nowy.isEmpty() && !tekst.isEmpty() && (tenSam(nowy, k, t) || t - ksztaltKiedy < 1.2 && wariant(slowa(tekst), slowa(nowy)));
+        boolean ten = !nowy.isEmpty() && !tekst.isEmpty() && (tenSam(nowy, k, t) || t - ksztaltKiedy < 1.2 && (wariant(slowa(tekst), slowa(nowy)) || zOgonem(tekst, nowy)));
         if (!nowy.isEmpty()) {
             if (!ten) {
                 ksztalt = k;

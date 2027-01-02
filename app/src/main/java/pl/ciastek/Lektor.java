@@ -58,7 +58,7 @@ final class Lektor {
         this.u = u;
         this.poKoncu = poKoncu;
         GlosLektora.uczucia = u.p.getBoolean("lektor_uczucia", true);
-        wymowa = new Wymowa(u.p.getString("lektor_wymowa", ""));
+        wymowa = new Wymowa(u.p.getString("lektor_wymowa", ""), u.p.getString("lektor_wymowa_moja", ""));
         audio = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         AudioAttributes a = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
         prosba = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(a).setOnAudioFocusChangeListener(z -> { }).build();
