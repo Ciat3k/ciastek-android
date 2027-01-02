@@ -6,7 +6,7 @@ import sys
 import time
 from pathlib import Path
 
-WZORY = ("*_dane.txt", "*.py")               # obrazy i program; klucze, notatki i ustawienia zostaja
+WZORY = ("*_dane.txt", "slowa.txt", "kwestie.txt", "*.py")      # obrazy, slowa i program; klucze, notatki i ustawienia zostaja
 BEZ_OKNA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 

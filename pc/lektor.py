@@ -99,8 +99,8 @@ class Slownik:
             for w in plik.read_text(encoding="utf-8").splitlines()[1:]:
                 self.miejsce[w] = len(self.miejsce)
                 self.bez.setdefault(w.translate(_BEZ_OGONKOW), w)       # pierwsze, czyli najczestsze
-        except OSError:
-            pass
+        except OSError as blad:
+            print("(lektor: brakuje słownika, więc nie poprawię liter:", repr(blad)[:120] + ")")
 
     def _ogonki(self, s):
         """To slowo albo takie samo z brakujacymi ogonkami. Ogonka, ktory widac, nigdy nie zdejmuje."""
@@ -201,7 +201,7 @@ class Slownik:
         if not self.miejsce or not self.polskie or tekst.isupper():
             return tekst, True
         wynik, znane, poczatek = [], True, True
-        for s in re.sub(r"\b2 ?(?=(?:jest|to|nie|się|ty|on|ona|ja)\b)", "że ", tekst).split():
+        for s in re.sub(r"\b2 ?(?=(?:jest|to|nie|się|ty|on|ona|ja)\b)", "że ", re.sub(r"(?<=, )ze\b(?! mn)|\bze\b(?= (?![szśźżwl]|mn|łz)\w)", "że", tekst)).split():
             m = re.fullmatch(r"(\W*)([^\W_]{2,})(\W*)", s)
             if m:
                 rdzen = m[2].translate(self.OBCE)
