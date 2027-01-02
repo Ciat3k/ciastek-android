@@ -64,6 +64,10 @@
             android:name=".CiastekService"
             android:exported="false"
             android:foregroundServiceType="microphone|location" />
+        <service
+            android:name=".LektorProces"
+            android:exported="false"
+            android:process=":lektor" />
         <receiver android:name=".Przypomnienia" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

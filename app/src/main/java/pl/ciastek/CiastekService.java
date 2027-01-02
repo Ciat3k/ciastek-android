@@ -138,6 +138,7 @@ public final class CiastekService extends Service implements Akcje.Ciastek, Sluc
     @Override public void onCreate() {
         super.onCreate();
         Dziennik.otworz(this);
+        new Thread(() -> Awarie.zapisz(getApplicationContext()), "awarie").start();
         u = new Ustawienia(this);
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
     }
