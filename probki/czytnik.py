@@ -9,7 +9,7 @@ from pathlib import Path
 
 MODELE = Path(os.environ.get("CIASTEK_MODELE") or Path(__file__).resolve().parent / "modele")
 ZRODLO = "https://github.com/Ciat3k/ciastek-android/releases/download/modele-czytnika/"
-PLIKI = {"napisy-szukaj.onnx": "", "napisy-czytaj.onnx": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a"}
+PLIKI = {"napisy-szukaj.onnx": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae", "napisy-czytaj.onnx": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a"}
 
 
 def pobierz_plik(adres, cel, suma):
@@ -22,7 +22,7 @@ def pobierz_plik(adres, cel, suma):
             do.write(kawalek)
     if h.hexdigest() != suma:
         obok.unlink()
-        raise OSError(f"{cel.name}: pobrany plik ma zlą sumę kontrolną")
+        raise OSError(f"{cel.name}: pobrany plik ma złą sumę kontrolną")
     os.replace(obok, cel)
 
 
