@@ -420,6 +420,7 @@ public final class EkranService extends AccessibilityService {
                     if (b == null) return;
                     Bitmap cale = b.copy(Bitmap.Config.ARGB_8888, false);
                     b.recycle();
+                    if (cale == null) return;
                     int sz = cale.getWidth(), w = cale.getHeight();
                     android.graphics.Matrix m = new android.graphics.Matrix();
                     float s = Math.min(1, 1280f / (sz * .84f));

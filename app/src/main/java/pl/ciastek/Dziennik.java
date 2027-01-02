@@ -69,7 +69,10 @@ final class Dziennik {
         if (plik == null || !plik.exists()) return "";
         try (FileInputStream in = new FileInputStream(plik)) {
             String s = Gemini.czytaj(in);
-            return s.length() > 60_000 ? s.substring(s.length() - 60_000) : s;
+            if (s.length() <= 60_000) return s;
+            StringBuilder awarie = new StringBuilder();             // opisy awarii zostają, nawet gdy reszta początku się nie mieści
+            for (String l : s.substring(0, s.length() - 60_000).split("\n")) if (l.contains("] Zamknięcie z ") || l.contains("] Ślad: ") || l.contains("] AWARIA: ")) awarie.append(l).append('\n');
+            return (awarie.length() > 12_000 ? awarie.substring(awarie.length() - 12_000) : awarie) + s.substring(s.length() - 60_000);
         } catch (IOException e) {
             return "";
         }
