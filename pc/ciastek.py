@@ -808,7 +808,7 @@ POLA_PANELU = [
                                  "ollama": "tylko lokalna Ollama"}, "auto"),
     ("Głos",),
     ("GLOS_EDGE", "Głos", "lista", {"pl-PL-MarekNeural": "Marek", "pl-PL-ZofiaNeural": "Zofia"}, "pl-PL-MarekNeural"),
-    ("LEKTOR_GLOS", "Lektor do filmów", "lista", {"brian": "Brian", "marek": "Marek, niższy i wolniejszy", "ava": "Ava (kobieta)"}, "marek"),
+    ("GLOS_LEKTORA", "Lektor do filmów", "lista", {"czwarty": "numer 4, jak na tablecie (najszybszy)", "brian": "Brian", "marek": "Marek, niższy i wolniejszy", "ava": "Ava (kobieta)"}, "czwarty"),
     ("WYSOKOSC", "Wysokość (0 = naturalna)", "suwak_hz", (-40, 60, 5), 20),
     ("TEMPO", "Tempo (0 = zwykłe)", "suwak_procent", (-30, 50, 5), 8),
     ("SLUCHAWKI", "Mam słuchawki (wystarczy samo „stop”)", "tak_nie", None, False),

@@ -505,3 +505,69 @@ print(jarvis.lokalna_komenda("jak się czujesz"))
 for smiec in ("karta.json", "ustawienia.json", "tozsamosc.json", "napisane.txt", "lista.txt", "zycie.json", "czas_gier.json", "widzety_panel.json", "widzety.json", "obecna.txt"):
     (FOLDER / smiec).unlink(missing_ok=True)
 print("OK")
+
+# ----- wersja 50: glos i czytnik na tym komputerze -----
+import array  # noqa: E402
+import wave  # noqa: E402
+import czytnik  # noqa: E402
+import glos_lektora  # noqa: E402
+import nagrywarka  # noqa: E402
+from PIL import ImageFilter  # noqa: E402
+start = time.time()
+jarvis._wczytaj_czytnik()
+assert jarvis._czytnik, "nowy czytnik sie nie wczytal"
+t1 = time.time()
+glos_lektora.wczytaj()
+print("nowy lektor: czytnik", round(t1 - start, 1), "s, glos", round(time.time() - t1, 1), "s", sorted(p.name for p in czytnik.MODELE.iterdir()))
+for zd in ("Co ty tu robisz? Ja tylko...", "Idziesz ze mną? Gdzie jest Wayne?", "Nie wiem, czy to dobry pomysł, ale innego wyjścia nie mamy."):
+    start = time.time()
+    p, _, dl = lektor.nagraj(zd, "czwarty", os.path.join(tempfile.mkdtemp(), "x.mp3"), 18)
+    print("nowy lektor, glos:", p[-4:], round(time.time() - start, 2), "s na", round(dl, 2), "s |", glos_lektora.podziel(glos_lektora.wymowa(zd)))
+kwestie_t = nagrywarka.kwestie()[11:24]
+random_tla = __import__("random").Random(5)
+male = Image.new("RGB", (9, 5))
+male.putdata([tuple(random_tla.randrange(256) for _ in range(3)) for _ in range(45)])
+klatki, poczatek_t = [], time.time() + 1
+for i, zd in enumerate(kwestie_t):
+    o = male.rotate(180 * (i % 2)).resize((1536, 432), Image.BICUBIC)
+    sl = zd.split()
+    l2 = [zd] if len(zd) < 36 else [" ".join(sl[:len(sl) // 2]), " ".join(sl[len(sl) // 2:])]
+    dr = ImageDraw.Draw(o)
+    cz = ImageFont.truetype("arial.ttf", 46)
+    for k, linia in enumerate(l2):
+        dr.text(((1536 - dr.textlength(linia, font=cz)) / 2, 320 - 56 * (len(l2) - 1 - k)), linia, font=cz, fill="white", stroke_width=2, stroke_fill="black")
+    klatki.append(o)
+graneczas = []
+
+
+def udaj(nagranie, stop):
+    graneczas.append(nagranie)
+    time.sleep(nagranie[2])
+
+
+def ekran():
+    i = int((time.time() - poczatek_t) / 2.6)
+    return klatki[i] if 0 <= i < len(klatki) else Image.new("RGB", (1536, 432))
+
+
+l = lektor.Lektor(lektor.Widok(ekran, jarvis._czytnik), lambda n, p: n, tlumacz.obce, lambda: "czwarty", lambda p: None, graj=udaj)
+mowione = []
+org_wym = glos_lektora.wymowa
+glos_lektora.wymowa = lambda t, c=lambda s: False: (mowione.append(t), org_wym(t, c))[1]
+l.zacznij()
+time.sleep(2.6 * len(klatki) + 4)
+l.koniec.set()
+ok = sum(a == lektor.do_czytania(b) for a, b in zip(mowione, kwestie_t))
+print("nowy lektor, calosc: przeczytane", len(graneczas), "z", len(kwestie_t), "pominiete", l.pominiete, "opoznienia", [round(x, 2) for x in l.opoznienia])
+print("nowy lektor, slowo w slowo:", sum(z.strip(".?!…") in {m.strip(".?!…") for m in mowione} for z in kwestie_t), "z", len(kwestie_t), "| inne:", [m for m in mowione if m not in kwestie_t][:8])
+h = 44100
+cisza_p = array.array("h", [3, -3] * (h // 4))
+glosne_p = array.array("h", [int(9000 * __import__("math").sin(i / 30)) for i in range(h * 2)])
+print("nagrywarka:", len(nagrywarka.kwestie()), nagrywarka.ocen(cisza_p + glosne_p + cisza_p, h, "a" * 25), nagrywarka.ocen(cisza_p * 3, h, "abc")[0], nagrywarka.ocen(array.array("h", [32767, -32768] * h), h, "abc" * 8)[0])
+okno_n = nagrywarka.Okno()
+okno_n.o.update()
+okno_n.idz(1)
+okno_n.nagraj()
+okno_n.o.update()
+print("nagrywarka, okno: ok,", okno_n.tekst.cget("text"), "|", okno_n.stan.cget("text")[:80])
+okno_n.zamknij()

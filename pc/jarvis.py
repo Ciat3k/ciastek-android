@@ -1,5 +1,5 @@
 """
-Ciastek (dawniej Jarvis), wersja 49 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
+Ciastek (dawniej Jarvis), wersja 50 na Windowsa. Rozpoznaje mowe lokalnie, na procesorze.
 
 Instalacja (raz):   py -m pip install vosk sounddevice pyttsx3 ddgs pillow edge-tts piper-tts uiautomation winrt-runtime winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams
 Glos offline (raz):  py -m piper.download_voices pl_PL-gosia-medium   (w tym folderze)
@@ -7,7 +7,7 @@ Start:              py jarvis.py
 Test bez mikrofonu: py jarvis.py --tekst
 Ikonka i autostart: py jarvis.py --instaluj      (cofniecie: py jarvis.py --odinstaluj)
 
-Obok maja lezec ciastek.py, dodatki.py, zycie.py, widzety.py, laczenie.py, nauka.py, sprzatanie.py, pluginy.py, kopia.py, pomoc.py, kurs.py, tlumacz.py, lektor.py i aktualizuj.py.
+Obok maja lezec ciastek.py, dodatki.py, zycie.py, widzety.py, laczenie.py, nauka.py, sprzatanie.py, pluginy.py, kopia.py, pomoc.py, kurs.py, tlumacz.py, lektor.py, glos_lektora.py, czytnik.py, nagrywarka.py i aktualizuj.py.
 
 AI jest opcjonalne, zwykle komendy dzialaja bez niego. Dwie mozliwosci:
 - Gemini (przez internet): zapisz klucz w pliku klucz.txt obok tego programu.
@@ -85,7 +85,7 @@ MOTYW = ""                  # wyglad Windowsa: "" (nie ruszaj), "auto" (zmienia 
 AKTUALIZACJE = True         # raz dziennie sprawdza nowa wersje na GitHubie, pobiera dopiero po Twoim "tak"
 LIMIT_GRANIA = 0            # po ilu minutach grania przypomnic o przerwie, 0 = nigdy
 KOPIA_CIASTKA = True                       # raz w tygodniu kopia ustawien, notatek i umiejetnosci
-LEKTOR_GLOS = "marek"                      # glos lektora do filmow
+GLOS_LEKTORA = "czwarty"                    # glos lektora do filmow
 PODPOWIADA = True                          # co dwa dni podpowiada jedna nowa rzecz
 PRZYPOMINA_SPRZATANIE = True                # raz w miesiacu mowi, ile uzbieralo sie smieci
 OSTRZEGA_DYSK = True        # mowi, gdy konczy sie miejsce na dysku
@@ -623,7 +623,7 @@ W_PANELU = {
     **{n: (lambda v: isinstance(v, bool)) for n in ("KARTA", "KARTA_MOWA", "KARTA_OBRAZKI", "KARTA_ROZMOWA", "KARTA_GRY", "KOPIE_PROJEKTOW", "ZAGADUJE_GLOSEM", "WIDZET_ZEGAR",
                                                       "WIDZET_MUZYKA", "WIDZET_LISTA", "WIDZET_KOMPUTER", "MOTYW_IKONY", "MOTYW_KURSOR", "MOTYW_OKNA", "MOTYW_RUCH", "OSTRZEGA_DYSK", "PRZYPOMINA_SPRZATANIE", "KOPIA_CIASTKA", "PODPOWIADA", "LACZENIE",
                                                       "POWIADOMIENIA_NA_TELEFON", "AKTUALIZACJE")},
-    "LEKTOR_GLOS": lambda v: v in ("brian", "marek", "ava"),
+    "GLOS_LEKTORA": lambda v: v in ("czwarty", "brian", "marek", "ava"),
     "MOTYW": lambda v: v in ("", "auto", "zwykly", "swieta", "sylwester", "halloween", "urodziny"),
     "WIDZET_ROZMIAR": lambda v: isinstance(v, (int, float)) and 70 <= v <= 150,
     "ZAGADUJE": lambda v: v in ("wcale", "rzadko", "czesciej"), "LIMIT_GRANIA": lambda v: isinstance(v, (int, float)) and 0 <= v <= 600,
@@ -1163,6 +1163,10 @@ try:
     import lektor
 except ImportError:
     lektor = None
+try:
+    import czytnik
+except ImportError:
+    czytnik = None
 WIEDZA = FOLDER / "wiedza.json"             # notatki z poradnikow
 ZYCIE, CZAS_GIER, PARA = FOLDER / "zycie.json", FOLDER / "czas_gier.json", FOLDER / "para.json"
 _zycie, _zyje_do, _gra, most, _parowanie, _widzety = None, 0, None, None, None, None
@@ -5636,14 +5640,34 @@ def _ucz_sie_z_kursu(nr, k, tytul):
 _lektor, _lektor_przed = None, None
 
 
+_czytnik = None
+
+
+def _wczytaj_czytnik():
+    """Dokladniejszy czytnik napisow. Zanim sie pobierze, czyta ten z Windowsa."""
+    global _czytnik
+    if not _czytnik:
+        try:
+            _czytnik = czytnik.wczytaj()
+            print("(lektor: nowy czytnik napisów gotowy)")
+        except Exception as blad:
+            print("(lektor, czytnik:", repr(blad)[:200] + ")")
+
+
 def wlacz_lektora():
     """Czyta na glos napisy z okna z filmem. W tym czasie Ciastek jest cicho i reaguje tylko na imie."""
     global _lektor, _lektor_przed, _tryb_cichy, TRYB
     if _lektor:
         return "Lektor już działa"
     okno = ctypes.windll.user32.GetForegroundWindow()
-    if not any(h == okno and klasa not in ("Progman", "WorkerW", "Shell_TrayWnd", "TkTopLevel") for h, _, klasa in lista_okien()):
-        return "Kliknij najpierw okno z filmem i powiedz jeszcze raz: lektor"
+    okna = [h for h, _, klasa in lista_okien() if klasa not in ("Progman", "WorkerW", "Shell_TrayWnd", "TkTopLevel", "CabinetWClass") and not ctypes.windll.user32.IsIconic(h)]
+    if okno not in okna:                    # polecenie wpisane u Ciastka: bierze okno, ktore bylo na wierzchu przed nim
+        if not okna:
+            return "Włącz najpierw film i powiedz jeszcze raz: lektor"
+        okno = okna[0]
+        ctypes.windll.user32.SetForegroundWindow(okno)
+    brakuje = not all((czytnik.MODELE / p).exists() for p in czytnik.PLIKI) or not any(czytnik.MODELE.glob("pl_PL-*.onnx"))
+    threading.Thread(target=_wczytaj_czytnik, daemon=True).start()
 
     def wycinek():
         if ctypes.windll.user32.GetForegroundWindow() != okno:
@@ -5654,10 +5678,11 @@ def wlacz_lektora():
         if szer < 300 or wys < 200:
             return None
         obraz = ImageGrab.grab((l + int(szer * .1), g + int(wys * .6), p - int(szer * .1), d), all_screens=True).convert("RGB")
-        if obraz.width > 1000:              # mniejszy obrazek czyta sie szybciej, a napisy i tak sa duze
-            obraz = obraz.resize((1000, int(obraz.height * 1000 / obraz.width)))
+        najwiecej = 1600 if _czytnik else 1000      # czytnik Windowsa woli mniejszy obrazek
+        if obraz.width > najwiecej:
+            obraz = obraz.resize((najwiecej, int(obraz.height * najwiecej / obraz.width)))
         return obraz
-    patrz = lektor.Widok(wycinek, lambda o: tlumacz.czytaj(o, "pl"))
+    patrz = lektor.Widok(wycinek, lambda o: _czytnik(o) if _czytnik else tlumacz.czytaj(o, "pl"))
 
     def przetlumacz(nowe, poprzednie):
         _lektor.zapytania += 1
@@ -5670,10 +5695,10 @@ def wlacz_lektora():
                 continue
         return []
     _lektor_przed = (TRYB, _tryb_cichy)
-    print("(lektor:", lektor.NAZWY[LEKTOR_GLOS] + ", czytanie ekranu:", tlumacz.jezyk_czytania("pl") + ")")
-    nowy = lektor.Lektor(patrz, przetlumacz, tlumacz.obce, lambda: LEKTOR_GLOS, lambda powod: _po_lektorze(nowy, powod))
+    print("(lektor:", lektor.NAZWY[GLOS_LEKTORA] + ", czytanie ekranu:", tlumacz.jezyk_czytania("pl") + ")")
+    nowy = lektor.Lektor(patrz, przetlumacz, tlumacz.obce, lambda: GLOS_LEKTORA, lambda powod: _po_lektorze(nowy, powod))
     _lektor = nowy
-    powiedz("Włączam lektora. Włącz w filmie napisy, najlepiej polskie, a ja będę je czytał. Żeby skończyć, powiedz: Ciastek, wyłącz lektora")
+    powiedz("Włączam lektora. " + ("Pierwszy raz pobieram głos i czytnik, razem 80 megabajtów, a do tego czasu czytam po staremu. " if brakuje else "") + "Włącz w filmie napisy, najlepiej polskie, a ja będę je czytał. Żeby skończyć, powiedz: Ciastek, wyłącz lektora")
     TRYB, _tryb_cichy = "slowo", True
     oczy.zamknij()
     postac("zniknij")
@@ -5696,27 +5721,45 @@ def _po_lektorze(ktory, powod):
 
 def zmien_lektora(nazwa=""):
     """Nastepny glos albo podany. Od razu mowi nim probke."""
-    global LEKTOR_GLOS
+    global GLOS_LEKTORA
     glosy = list(lektor.GLOSY)
-    LEKTOR_GLOS = nazwa or glosy[(glosy.index(LEKTOR_GLOS) + 1) % len(glosy)]
-    zapisz_ustawienie("LEKTOR_GLOS", LEKTOR_GLOS)
+    GLOS_LEKTORA = nazwa or glosy[(glosy.index(GLOS_LEKTORA) + 1) % len(glosy)]
+    zapisz_ustawienie("GLOS_LEKTORA", GLOS_LEKTORA)
     if _lektor:
-        return f"Lektor: {lektor.NAZWY[LEKTOR_GLOS]}"
+        return f"Lektor: {lektor.NAZWY[GLOS_LEKTORA]}"
     try:
-        plik, _, _ = w_tle(lektor.nagraj, f"Nazywam się {lektor.NAZWY[LEKTOR_GLOS].split()[0].rstrip(',')}. {lektor.PROBKA}", LEKTOR_GLOS, os.path.join(TEMP, "ciastek_lektor.mp3"))
-        odtworz_mp3(plik)
+        if GLOS_LEKTORA == "czwarty":
+            w_tle(lektor.glos_lektora.wczytaj)
+        nagranie = w_tle(lektor.nagraj, lektor.PROBKA, GLOS_LEKTORA, os.path.join(TEMP, "ciastek_lektor.mp3"))
+        if nagranie[0].endswith(".wav"):
+            lektor.graj(nagranie, lambda: False)
+        else:
+            odtworz_mp3(nagranie[0])
     except (OSError, RuntimeError, ImportError) as blad:
         print("(lektor:", repr(blad)[:200] + ")")
         return "Nie udało się odtworzyć próbki"
     return "Może być? Jeśli nie, powiedz: zmień lektora"
 
 
+_nagrywarka = None
+
+
+def nagraj_glos():
+    """Okno, ktore pokazuje kwestie po kolei i zapisuje kazda osobno."""
+    global _nagrywarka
+    if _nagrywarka is None or _nagrywarka.poll() is not None:
+        _nagrywarka = subprocess.Popen([sys.executable, str(FOLDER / "nagrywarka.py")], creationflags=BEZ_OKNA)
+    return "Otwieram nagrywarkę. Czytaj spokojnie, w ciszy, i możesz przerwać, kiedy chcesz"
+
+
 def komendy_nowe(k, oryginal):
     global _tlumacz_nr, czeka_na
+    if re.fullmatch(r"(?:(?:chcę|zacznij) )?(?:nagra[jć]|nagrywaj|nagrywanie|nagrywarka)(?: (?:mój|mojego|swój|własny))? ?(?:głos|głosu)?(?: (?:na |dla )?lektora)?", k) and re.search("głos|nagrywarka", k):
+        return nagraj_glos()
     if not (pomoc and kopia and kursy and tlumacz and nauka):
         return NIE_ZNAM
     if re.fullmatch(r"(?:(?:włącz|uruchom|zrób|daj|zacznij|odpal) )?(?:mi )?(?:tryb )?lektor(?:a|em)?(?: do (?:filmu|serialu))?|(?:bądź|zostań|rób|będziesz)(?: mi| moim| dla mnie)? (?:za )?(?:moim )?lektor(?:em|a)|czytaj (?:mi )?(?:na głos )?(?:te )?napisy(?: na głos| z filmu)?", k):
-        return wlacz_lektora() if lektor else NIE_ZNAM
+        return wlacz_lektora() if lektor and czytnik else NIE_ZNAM
     if re.fullmatch(r"(?:wyłącz\w*|zakończ|skończ|zatrzymaj|koniec|stop)(?: tego| tryb)? [lr]ektor\w*|(?:przestań|skończ|nie) (?:już )?(?:czytać|czytaj) (?:tych |te )?napis\w*", k):
         if not _lektor:
             return "Lektor jest wyłączony"
@@ -6115,7 +6158,7 @@ zadanie OPIS CELU (gdy trzeba kilku kroków na ekranie, np. zadanie włącz na Y
 do grania; opis pełny, własnymi słowami użytkownika)
 rozwiąż problem TREŚĆ (gdy prosi, żeby dobrze pomyśleć, albo zadanie jest wieloetapowe: matematyka, logika, planowanie,
 błąd w kodzie; podaj pełną treść) | ucz się z tego (gdy chce, żebyś nauczył się z otwartego filmu, poradnika albo strony) |
-czego się nauczyłeś z poradników | lektor (czyta na głos napisy z filmu) | wyłącz lektora | zmień lektora | tłumacz na żywo (polskie napisy do gry albo filmu) |
+czego się nauczyłeś z poradników | lektor (czyta na głos napisy z filmu) | wyłącz lektora | zmień lektora | nagraj mój głos (kwestie do własnego głosu lektora) | tłumacz na żywo (polskie napisy do gry albo filmu) |
 przetłumacz ekran | tryb nagrywanie | tryb granie | tryb nauka | tryb film | koniec trybu | co się zepsuło | samouczek | zrób swoją kopię | wczytaj kopię |
 oglądaj ze mną (uczy się z kursu spoza YouTube) | zrób plugin OPIS (plugin na serwer Minecraft, buduje plik jar; przepisz cały opis razem z silnikiem i wersją, jeśli padły) |
 popraw plugin CO (zmienia ostatni plugin) | posprzątaj komputer (pokazuje listę niepotrzebnych plików, usuwa dopiero użytkownik) | narysuj OPIS (tworzy obrazek) | zrób to samo, ale ZMIANA (poprawia ostatni obrazek) |

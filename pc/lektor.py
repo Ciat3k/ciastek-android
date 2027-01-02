@@ -16,10 +16,19 @@ import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from pathlib import Path
 
+try:
+    import glos_lektora
+    from glos_lektora import imie
+except ImportError:
+    glos_lektora = None
+
+    def imie(s):
+        return None
+
 FOLDER = Path(__file__).resolve().parent
 PRZED = FOLDER / "lektor_glosnosc.json"     # glosnosc programow sprzed lektora, na wypadek gdyby komputer padl
-GLOSY = {"brian": ("en-US-BrianMultilingualNeural", "+0%", "-4Hz"), "marek": ("pl-PL-MarekNeural", "-6%", "-14Hz"), "ava": ("en-US-AvaMultilingualNeural", "+0%", "+0Hz")}
-NAZWY = {"brian": "Brian", "marek": "Marek, niższy i wolniejszy", "ava": "Ava"}
+GLOSY = {"czwarty": ("", "", ""), "brian": ("en-US-BrianMultilingualNeural", "+0%", "-4Hz"), "marek": ("pl-PL-MarekNeural", "-6%", "-14Hz"), "ava": ("en-US-AvaMultilingualNeural", "+0%", "+0Hz")}
+NAZWY = {"czwarty": "Głos numer 4, ten sam co na tablecie", "brian": "Brian", "marek": "Marek, niższy i wolniejszy", "ava": "Ava"}
 PROBKA = "Był chłodny, jesienny wieczór. Detektyw zamknął drzwi i spojrzał na miasto."
 POLSKIE = re.compile(r"[ąćęłńóśźż]", re.I)
 PODPIS = re.compile(r"^\W*(?:polskie napisy|napisy(?:24| ?:| by\b| dla\b)|(?:tekst polski|opracowanie|przekład|korekta) ?:|tłumaczenie(?: i| ?:| napis)|synchro|subtitles by|(?:www|http|opensubtitles))|napis\w* .*\bdla\b|\w{3,}\.(?:cc|com|pl|tv|net|org|info|eu)\b", re.I)     # podpis autora napisow
@@ -72,14 +81,17 @@ _BEZ_OGONKOW = str.maketrans("ąćęłńóśźżâêîôûàèéëïöüäáíú
 
 
 def _litery(slowa):
-    return "".join(slowa).translate(_BEZ_OGONKOW)
+    return "".join(slowa).translate(_BEZ_OGONKOW).replace("g", "c")      # tylko do porownan, a G i C czytniki czesto myla
 
 
 class Slownik:
     """Poprawia slowa zle odczytane z ekranu: 'Nozco' to 'No co', a 'siestad' to 'sie stad'. Rusza tylko slowa, ktorych po polsku nie ma."""
     PODOBNE = [set("iltjłfí1"), set("oceaęóąć0dhb"), set("rpnmvuńk"), set("gqyj"), set("zsżźś")]
     KONCOWKI = set("by byś my mi nie ci ją na go mu ty bym byście aby ta to te li ny wy ne ach cie cię a i u o w z".split())     # 'garazami' to nie 'garaza mi'
-    OBCE = str.maketrans("âîêôûëïșțöšžÂÎÊÔÛËÏȘȚÖŠŽ", "aieoueistóśżAIEOUEISTÓŚŻ")
+    OBCE = str.maketrans("àèìòùåøæâîêôûëïșțşţöäüšžčđỷýÂÎÊÔÛËÏȘȚŞŢÖÄÜŠŽČÝç", "aeiouaóeaieoueiststóąuśżćdyyAIEOUEISTSTÓĄUŚŻĆYę")
+    PRZEDROSTKI = set("po pod prze przy nad od na za do wy roz bez ob".split())
+    PARY = [x.split(">") for x in "rm>m nm>m rn>m rń>ń rn>n łt>ł tł>ł łl>ł lł>ł h>ł ł>h ii>i lj>j il>ł vv>w wv>w zv>z".split()]
+    LITERY = "aąbcćdeęfghijklłmnńoóprsśtuwyzźż"
 
     def __init__(self, plik=FOLDER / "slowa.txt"):
         self.miejsce, self.bez, self.polskie = {}, {}, True
@@ -109,7 +121,7 @@ class Slownik:
             return w if w in "iwzoau" and not ostro else None
         return w if m < ((150 if ostro else 3000 if w.endswith('ć') else 400) if len(w) < 4 else 3000 if len(w) == 4 else 60000) else None
 
-    SKLEJONE = dict(x.split("=") for x in "aty=a ty;aco=a co;onim=o nim;oniej=o niej;znim=z nim;znimi=z nimi;znią=z nią;wnim=w nim;wgrę=w grę;wogóle=w ogóle;ijestem=i jestem;toma=to ma;ito=i to;ico=i co;ajak=a jak;lle=ile;iest=jest;lo=i o".split(";"))
+    SKLEJONE = dict(x.split("=") for x in "aty=a ty;aco=a co;onim=o nim;oniej=o niej;znim=z nim;znimi=z nimi;znią=z nią;wnim=w nim;wgrę=w grę;wogóle=w ogóle;ijestem=i jestem;toma=to ma;tonie=to nie;ito=i to;ico=i co;ajak=a jak;lle=ile;iest=jest;cheę=chcę;choę=chcę;sip=się;sle=się;sięo=się;lo=i o;le=ile;anie=a nie;sa=są;wasnie=właśnie;waśnie=właśnie;wiaśnie=właśnie;wiasnie=właśnie;własnie=właśnie;sięe=się;coš=coś".split(";"))
 
     def _z_el(self, s):
         """'l' czesto wychodzi zamiast 'ł', a czasem 't', takze kilka razy w jednym slowie."""
@@ -132,19 +144,36 @@ class Slownik:
                         naj = s[:i] + d + s[i + 1:]
         return naj
 
+    def czeste(self, s, ile=20000):
+        return self.miejsce.get(s, 1 << 30) < ile
+
+    def _literowka(self, s):
+        """'pozamiatarmy', 'dobze', 'Nech': dwie litery zamiast jednej albo jedna zgubiona."""
+        proby = [self._ogonki(s[:m.start()] + b + s[m.end():]) for a, b in self.PARY for m in re.finditer(a, s)]
+        proby = [w for w in proby if w and self.miejsce[w] < 100000]
+        if not proby:
+            proby = [w for i in range(len(s) + 1) for c in self.LITERY if self.czeste(w := s[:i] + c + s[i:], 4000)]
+        return min(proby, key=self.miejsce.get) if proby else None
+
     def slowo(self, s):
         """Poprawione male slowo albo None, gdy nie wiadomo, co to jest."""
         if s in self.SKLEJONE:
             return self.SKLEJONE[s]
         w, l = self._ogonki(s), self._z_el(s) if len(s) > 2 else None
+        if s in self.miejsce and len(s) > 3 and self.miejsce[s] > 40000:       # "dobze" tez bywa w cudzych napisach
+            k = self._literowka(s)
+            if k and self.miejsce[k] * 150 < self.miejsce[s] and (not l or self.miejsce[k] < self.miejsce[l]):
+                return k
         if w:
-            return l if l and (self.miejsce[l] + 1) * 100 < self.miejsce[w] else w
+            return l if l and (self.miejsce[l] + 1) * (40 if s in self.miejsce else 1) < self.miejsce[w] else w
         if l:
             return l
+        if len(s) > 3 and (w := self._literowka(s)):
+            return w
         wyniki = []
         for i in range(1, len(s)):
             a, b = self._czesc(s[:i]), self._czesc(s[i:])
-            if a and b and (b not in self.KONCOWKI or a.endswith('ć') and b in ('mu', 'go', 'ją', 'mi', 'ci')) and len(a + b) > 3 and max(len(a), len(b)) > 2 - (len(a) > 1 and len(b) > 1):
+            if a and b and (b not in self.KONCOWKI or a.endswith('ć') and b in ('mu', 'go', 'ją', 'mi', 'ci') or b == 'o' and len(a) > 4 and re.search('([ea]m|ć|my)$', a)) and not (a in self.PRZEDROSTKI and self.miejsce[b] > 7000) and len(a + b) > 3 and max(len(a), len(b)) > 2 - (len(a) > 1 and len(b) > 1):
                 wyniki.append((self.miejsce[a] + self.miejsce[b] + 300 * (min(len(a), len(b)) == 1), a + " " + b))
         if not wyniki and len(s) < 9:
             for i in range(2, len(s) - 2):  # spacja odczytana jako litera
@@ -172,15 +201,24 @@ class Slownik:
         if not self.miejsce or not self.polskie or tekst.isupper():
             return tekst, True
         wynik, znane, poczatek = [], True, True
-        for s in tekst.split():
-            m = re.fullmatch(r"(\W*)([^\W\d_]{2,})(\W*)", s)
+        for s in re.sub(r"\b2 ?(?=(?:jest|to|nie|się|ty|on|ona|ja)\b)", "że ", tekst).split():
+            m = re.fullmatch(r"(\W*)([^\W_]{2,})(\W*)", s)
             if m:
                 rdzen = m[2].translate(self.OBCE)
-                duza, male = rdzen[0].isupper(), rdzen.lower()
-                if not duza or poczatek and male not in self.miejsce:       # w srodku zdania duza litera to imie
-                    w = self.slowo(male)
-                    znane = znane and w is not None
-                    rdzen = rdzen if w is None or w == male else w[0].upper() + w[1:] if duza else w
+                if re.search(r"\d", rdzen) and re.search(r"[^\W\d]", rdzen):      # "2e" to "że", "Mo29" to "może"
+                    l = rdzen.translate(str.maketrans("01895", "olees"))
+                    l = min((l.replace("2", c) for c in "żźz"), key=lambda q: self.miejsce.get(q.lower(), 1 << 30))
+                    rdzen, znane = (l, znane) if self.czeste(l.lower()) else (rdzen, False)
+                if rdzen.isalpha():
+                    duza, male = rdzen[0].isupper(), rdzen.lower()
+                    if duza and len(male) > 3 and male[0] in "zwoi" and male not in self.miejsce and not imie(male) and (imie(male[1:]) or self.czeste(male[1:])):
+                        rdzen = rdzen[0] + " " + rdzen[1:]      # "ZWaynem", "Waktach"
+                    elif not duza or poczatek:                  # w srodku zdania duza litera to imie
+                        w = None if male == "tonie" and not poczatek else self.slowo(male)
+                        if w and w.replace(" ", "") != male and not self._z_el(male) and w.translate(_BEZ_OGONKOW) != male.translate(_BEZ_OGONKOW):
+                            znane = False                       # zgadniete, wiec lepiej spojrzec drugi raz
+                        znane = znane and w is not None
+                        rdzen = rdzen if w is None or w == male else w[0].upper() + w[1:] if duza else w
                 s = m[1] + rdzen + m[3]
             poczatek = bool(re.search(r"[.?!…:-]\W*$", s))
             wynik.append(s)
@@ -203,8 +241,9 @@ def do_czytania(t):
     t = re.sub(r"([.?!…])0 (?=[^\W\d_])", r"\1 O ", t)
     t = re.sub(r"(?<=[^\W\d_])([.…]+|[?!]+)[^\WA-ZĄĆĘŁŃÓŚŹŻ_]{1,2}(?=$| -| ?[A-ZĄĆĘŁŃÓŚŹŻ])", r"\1", t)
     t = re.sub(r"(?<=[^\W\d_])\.(?=[a-ząćęłńóśźż])", " ", t)
+    t = re.sub(r"(?<=[^\W\d_]),(?=[a-ząćęłńóśźż])", " ", t)
     t = re.sub(r"(?<=[^\W\d_]),(?=[^\W\d_])", ", ", t)
-    t = re.sub(r"[.,;:?!…]{2,}", lambda m: next((z for z in "?!" if z in m[0]), "…" if ".." in m[0] or "…" in m[0] else "." if "." in m[0] else ","), t)
+    t = re.sub(r"[.,;:?!…]{2,}", lambda m: "?!" if "?" in m[0] and "!" in m[0] else next((z for z in "?!" if z in m[0]), "…" if ".." in m[0] or "…" in m[0] else "." if "." in m[0] else ","), t)
     t = re.sub(r"(?<=[.?!…,:]) ?[-–—]+ ?(?=[^\W\d_])", " ", t)
     return re.sub(r"\s+", " ", re.sub(r"^[ \-–—.,]+|[ \-–—]+$", "", t)).strip()
 
@@ -254,7 +293,7 @@ class Styl:
 def wariant(stare, nowe):
     """Ten sam napis, w ktorym jeden z odczytow zgubil albo przekrecil slowa. Z nowym koncem to juz dalszy ciag."""
     dl, dn = len(_litery(stare)), len(_litery(nowe))
-    if min(dl, dn) < 8:
+    if min(dl, dn) < (6 if min(len(stare), len(nowe)) > 1 else 8):
         return False
     d, ostatnie = [[0] * (len(nowe) + 1) for _ in range(len(stare) + 1)], False
     for i, a in enumerate(stare, 1):
@@ -263,6 +302,30 @@ def wariant(stare, nowe):
             ostatnie = x == y or min(len(x), len(y)) > 2 and difflib.SequenceMatcher(None, x, y, autojunk=False).ratio() >= (.5 if i == len(stare) and j == len(nowe) else .6)
             d[i][j] = max(d[i - 1][j], d[i][j - 1], d[i - 1][j - 1] + min(len(x), len(y)) if ostatnie else 0)
     return d[-1][-1] >= .8 * min(dl, dn) and d[-1][-1] >= .4 * max(dl, dn) and (ostatnie or dn < dl and len(nowe) < len(stare))
+
+
+def z_ogonem(stary, nowy):
+    """Skonczone zdanie, za ktorym pojawil sie kawalek tekstu z tla."""
+    a, b = _normy(stary), _normy(nowy)
+    if len(a) < 2 or not re.search(r"[.?!…]$", stary) or re.search(r"[.?!…,:]$", nowy):
+        return False
+    return any(len(_litery(b[k:])) < 7 and (te_same(a, b[:k]) or wariant(a, b[:k])) for k in range(max(1, len(a) - 1), min(len(a) + 2, len(b))))
+
+
+KONCOWE = re.compile(r"^\W*(?:directed|director|produced|producer|production|executive|written|created|music by|edited|editor|casting|costume|co-producer|based on|starring|story by)\b", re.I)
+
+
+def smiec(t):
+    """Szyld, kawalek obrazu albo angielska lista plac. Dziala tylko przy polskich napisach."""
+    s = slownik()
+    if not s.miejsce or not s.polskie:
+        return False
+    if KONCOWE.search(t):
+        return True
+    znane = [w in s.miejsce for w in _normy(t.translate(s.OBCE)) if len(w) > 1]
+    if t.isupper():
+        return not (re.search(r"[!?…]$", t) and len(t) > 3) and (len(znane) < 2 or not all(znane))
+    return not any(znane) and not re.search(r"[.!?…,:-]$", t)
 
 
 def wiersze(linie, szer):
@@ -274,7 +337,7 @@ def wiersze(linie, szer):
         while i < len(zostalo):
             t2, x2, y2, h2, w2 = zostalo[i]
             p, duze, prawo = x2 - x - w, max(h, h2), max(x + w, x2 + w2)
-            if (abs(y + h / 2 - y2 - h2 / 2) < duze * .4 and min(h, h2) > duze * .55 and p > -duze * .5
+            if (abs(y + h / 2 - y2 - h2 / 2) < duze * .6 and min(h, h2) > duze * .55 and p > -duze * .3
                     and (p < duze or p < duze * 10 and abs((x + prawo) / 2 / szer - .5) < .03)):
                 przerwy = przerwy or p > duze * 1.1
                 gora, dol = min(y, y2), max(y + h, y2 + h2)
@@ -304,12 +367,13 @@ def wybierz(linie, szer, wys, styl=None):
             grupy[-1].append(l)
         else:
             grupy.append([l])
-    while grupy and styl and not styl.pasuje(grupy[-1], szer):
-        grupy.pop()
-    if not grupy:
-        return [], not smieci
-    gotowe = [slownik().popraw(t) for *_, t in grupy[-1][-3:]]
-    return [t for t, _ in gotowe], not smieci and all(z for _, z in gotowe)
+    while grupy:
+        grupa = grupy.pop()[-3:]
+        gotowe = [slownik().popraw(l[4]) for l in grupa]
+        teksty = [t for t, _ in gotowe]
+        if not smiec(grupa[0][4] if len(grupa) == 1 and len(grupa[0][4]) < 7 else " ".join(teksty)) and (not styl or styl.pasuje(grupa, szer)):
+            return teksty, not smieci and all(z for _, z in gotowe)
+    return [], not smieci
 
 
 class Napisy:
@@ -354,7 +418,7 @@ class Napisy:
             swiezo = t - p[1] < 3.5 and wariant(stary, normy) or t - p[1] < 1.5 and (
                 any(len(_litery(o)) > 7 and abs(len(_litery(o)) - len(nowa)) < 2 and len(o) != n and difflib.SequenceMatcher(None, _litery(o), nowa, autojunk=False).ratio() > .85 for o in okna)
                 or len(stary) > 1 and len(dawna) > 7 and len(nowa) * .55 < len(dawna) < len(nowa) and self._koncowka_nowej(dawna, nowa))
-            if swiezo or any(te_same(o, normy) for o in okna):
+            if swiezo or any(te_same(o, normy) for o in okna) or n > 1 and t - p[1] < 3.5 and te_same(sorted(stary), sorted(normy)):      # "skad? Niby"
                 p[1] = t                    # dalej ja widac, wiec dalej sie nie liczy
                 return True
         return False
@@ -392,7 +456,7 @@ class Napisy:
 
     def widac(self, linie, t, pewne=True, ksztalt=None):
         tekst = " ".join(self.bez_stalych(linie, t))
-        ten = bool(tekst and self.tekst) and (self._ten_sam(tekst, ksztalt, t) or t - self.ksztalt_kiedy < 1.2 and wariant(_normy(self.tekst), _normy(tekst)))
+        ten = bool(tekst and self.tekst) and (self._ten_sam(tekst, ksztalt, t) or t - self.ksztalt_kiedy < 1.2 and (wariant(_normy(self.tekst), _normy(tekst)) or z_ogonem(self.tekst, tekst)))
         if tekst:
             if not ten:
                 self.ksztalt = ksztalt
@@ -484,7 +548,11 @@ class Widok:
             return None
         rozmiar = obraz.width, obraz.height
         if self.caly_obraz:
-            return self._czytaj(obraz, rozmiar)[0], *rozmiar
+            if time.time() - self.proba < .3:       # gry potrzebuja procesora bardziej niz lektor
+                return self.linie, *rozmiar
+            self.proba = time.time()
+            self.linie = self._czytaj(obraz, rozmiar)[0]
+            return self.linie, *rozmiar
         maly = self.litery(obraz).tobytes()
         suma = sum(maly)
         if suma < len(maly) * .4:           # prawie czarno, wiec napisow nie ma
@@ -697,6 +765,16 @@ def _z_zapasem(wlacz):
 
 
 def nagraj(tekst, glos, plik, szybciej=0):
+    """Glos numer 4 powstaje na tym komputerze, a pozostale w internecie."""
+    if glos == "czwarty" and not glos_lektora.gotowy():
+        glos = "marek"                      # model jeszcze sie pobiera
+    if glos == "czwarty":
+        tekst = glos_lektora.wymowa(tekst, slownik().czeste)
+        return glos_lektora.nagraj(tekst, str(Path(plik).with_suffix(".wav")), 1 + szybciej / 100)
+    return nagraj_edge(tekst, glos, plik, szybciej)
+
+
+def nagraj_edge(tekst, glos, plik, szybciej=0):
     """Zapisuje zdanie do mp3. Zwraca (plik, od, do) w sekundach, bo na koncu jest prawie sekunda ciszy.
 
     Gdy wybrany glos nie odpowiada, probuje inaczej, a na koncu bierze Marka."""
@@ -750,6 +828,16 @@ _osobno = False
 def graj(nagranie, stop):
     """Odtwarza w tym watku, a gdy Windows odmowi, w osobnym programie, tak jak zwykly glos Ciastka."""
     global _osobno
+    if str(nagranie[0]).endswith(".wav"):
+        import winsound
+        koniec = time.time() + nagranie[2] + .03
+        winsound.PlaySound(nagranie[0], winsound.SND_FILENAME | winsound.SND_ASYNC)
+        while time.time() < koniec:
+            if stop():
+                winsound.PlaySound(None, winsound.SND_PURGE)
+                return
+            time.sleep(.02)
+        return
     if not _osobno:
         try:
             return _graj_mci(nagranie, stop)
@@ -779,7 +867,12 @@ class Lektor:
     def _rozgrzej(self):
         """Slownik i polaczenie z glosem maja byc gotowe przed pierwszym napisem."""
         slownik()
-        if self.nagraj is nagraj:
+        if self.nagraj is nagraj and glos_lektora:
+            try:
+                glos_lektora.wczytaj()
+            except Exception as blad:
+                print("(lektor, głos numer 4:", repr(blad)[:200] + ")")
+        if self.nagraj is nagraj and not (self.glos() == "czwarty" and glos_lektora.gotowy()):
             try:
                 nagraj("No.", self.glos(), os.path.join(tempfile.mkdtemp(prefix="ciastek_lektor"), "start.mp3"))
                 zapas = _edge().aiohttp
