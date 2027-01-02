@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths: [".github/workflows/probki.yml", "probki/**"]
 permissions:
-  contents: read
+  contents: write
 jobs:
   probki:
     runs-on: windows-latest
@@ -14,4 +14,10 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install -r pc/wymagania.txt numpy
-      - run: pip download rapidocr --no-deps -d ro; python -X utf8 probki/windows.py
+      - run: python -X utf8 probki/windows.py
+      - name: Modele czytnika do pobrania
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view modele-czytnika || gh release create modele-czytnika modele/napisy-szukaj.onnx modele/napisy-czytaj.onnx --prerelease --title "Modele czytnika napisów" --notes "PP-OCRv5 mobile (wykrywanie tekstu i alfabet łaciński) z projektu PaddleOCR, w formacie ONNX z RapidOCR. Licencja Apache 2.0."
