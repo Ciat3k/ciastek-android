@@ -516,6 +516,7 @@ from PIL import ImageFilter  # noqa: E402
 start = time.time()
 jarvis._wczytaj_czytnik()
 assert jarvis._czytnik, "nowy czytnik sie nie wczytal"
+assert jarvis._czytnik.wybierz
 t1 = time.time()
 glos_lektora.wczytaj()
 print("nowy lektor: czytnik", round(t1 - start, 1), "s, glos", round(time.time() - t1, 1), "s", sorted(p.name for p in czytnik.MODELE.iterdir()))

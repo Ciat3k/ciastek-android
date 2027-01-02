@@ -90,7 +90,7 @@ final class Slownik {
         return o != null && nr(o) < (naj == null ? 250_000 : nr(naj)) ? o : naj;
     }
 
-    private static final String[][] PARY = {{"rm", "m"}, {"nm", "m"}, {"rn", "m"}, {"rń", "ń"}, {"rn", "n"}, {"łt", "ł"}, {"tł", "ł"}, {"łl", "ł"}, {"lł", "ł"}, {"h", "ł"}, {"ł", "h"}, {"ii", "i"}, {"lj", "j"}, {"il", "ł"}, {"vv", "w"}, {"wv", "w"}, {"zv", "z"}};
+    private static final String[][] PARY = {{"rm", "m"}, {"nm", "m"}, {"rn", "m"}, {"rń", "ń"}, {"rn", "n"}, {"łt", "ł"}, {"tł", "ł"}, {"łl", "ł"}, {"lł", "ł"}, {"h", "ł"}, {"ł", "h"}, {"ii", "i"}, {"lj", "j"}, {"il", "ł"}, {"vv", "w"}, {"wv", "w"}, {"zv", "z"}, {"ll", "l"}, {"śś", "ś"}};
     private static final String LITERY = "aąbcćdeęfghijklłmnńoóprsśtuwyzźż";
 
     /** "pozamiatarmy", "dobze", "Nech": dwie litery zamiast jednej albo jedna zgubiona. */
@@ -134,7 +134,7 @@ final class Slownik {
     /** Poprawione małe słowo albo null, gdy nie wiadomo, co to jest. */
     String slowo(String s) {
         String w = ogonki(s), l = s.length() > 2 ? zEl(s) : null;
-        if (zna(s) && s.length() > 3 && nr(s) > 40_000) {            // "dobze" też bywa w cudzych napisach
+        if (zna(s) && s.length() > 2 && nr(s) > 40_000) {            // "dobze" też bywa w cudzych napisach
             String k = literowka(s);
             if (k != null && nr(k) * 150L < nr(s) && (l == null || nr(k) < nr(l))) return k;
         }

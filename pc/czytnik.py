@@ -62,6 +62,7 @@ def _obszary(mapa):
 
 class Czytnik:
     SZER = 736                              # na takim obrazku szuka napisow
+    GRUPY = "aą eę cć nń oó sś zżź ltłfi AĄ EĘ CĆ OÓ SŚ ZŻŹ LŁ".split()      # te litery myli najczesciej
 
     def __init__(self, folder=MODELE, watki=2):
         import onnxruntime as ort
@@ -69,6 +70,8 @@ class Czytnik:
         o.intra_op_num_threads, o.inter_op_num_threads, o.log_severity_level = watki, 1, 3
         self.szukaj, self.czytaj = (ort.InferenceSession(str(Path(folder) / p), o, providers=["CPUExecutionProvider"]) for p in PLIKI)
         self.znaki = [""] + self.czytaj.get_modelmeta().custom_metadata_map["character"].splitlines() + [" "]
+        self.podobne = {c: [(q, self.znaki.index(q)) for q in g if q != c] for g in self.GRUPY for c in g}
+        self.wybierz = None                 # sklada slowa z liter i ich mozliwych zamian, ustawia to lektor
 
     def _linijki(self, obraz):
         import numpy as np
@@ -96,7 +99,17 @@ class Czytnik:
         o = self.czytaj.run(None, {self.czytaj.get_inputs()[0].name: np.ascontiguousarray(x.transpose(2, 0, 1)[None])})[0][0]
         k, p = o.argmax(1), o.max(1)
         ok = [i for i in range(len(k)) if k[i] and (i == 0 or k[i] != k[i - 1])]
-        return "".join(self.znaki[k[i]] for i in ok).strip(), float(np.mean(p[ok])) if ok else 0.0
+        if not ok:
+            return "", 0.0
+        litery = []
+        for i in ok:
+            c, koniec = self.znaki[k[i]], i + 1
+            while koniec < len(k) and k[koniec] == k[i]:
+                koniec += 1
+            inne = self.podobne.get(c, [])
+            obok = o[max(0, i - 1):koniec + 1, [n for _, n in inne]].max(0) if inne else []
+            litery.append((c, {q: float(v) for (q, _), v in zip(inne, obok) if v > 1e-5}))
+        return (self.wybierz(litery) if self.wybierz else "".join(c for c, _ in litery)).strip(), float(np.mean(p[ok]))
 
     def __call__(self, obraz):
         """Linijki (tekst, x, y, wysokosc, szerokosc) w pikselach podanego obrazu, tak jak tlumacz.czytaj."""

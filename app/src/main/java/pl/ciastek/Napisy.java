@@ -115,7 +115,7 @@ final class Napisy {
         }
     }
 
-    private static final Pattern PODPIS = Pattern.compile("^[^\\p{L}]*(?:polskie napisy|napisy(?:24| ?:| by | dla )|(?:tekst polski|opracowanie|przekład|korekta) ?:|tłumaczenie(?: i| ?:| napis)|synchro|subtitles by|www|http|opensubtitles)|napis\\p{L}* .*\\bdla\\b|\\p{L}{3,}\\.(?:cc|ce|com|pl|tv|net|org|info|eu)\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern PODPIS = Pattern.compile("^[^\\p{L}]*(?:polskie napisy|napisy(?:24| ?:| by | dla )|(?:tekst polski|opracowanie|przekład|korekta) ?:|tłumaczenie(?: i| ?:| napis)|synchro|subtitles by|www|http|opensubtitles)|napis\\p{L}* .*\\bdla\\b|\\bnapisy$|dodane przez|\\p{L}{3,}\\.(?:cc|ce|com|pl|tv|net|org|info|eu)\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /** Wczytuje się w tle. Bez niego wszystko działa, tylko nic nie jest poprawiane. */
     static volatile Slownik slownik;
@@ -135,7 +135,7 @@ final class Napisy {
             else obce++;
         }
         if (t.equals(t.toUpperCase(Tekst.PL))) return !(t.matches(".*[!?…]") && t.length() > 3) && (znane + obce < 2 || obce > 0);
-        return znane == 0 && !t.matches(".*[.!?…,:-]");
+        return (znane == 0 || znane + obce > 3 && znane <= obce) && !t.matches(".*[.!?…,:-]");
     }
 
     /** Skleja kawałki jednego wiersza. Czytnik rozcina go tam, gdzie nie odczytał jakiegoś słowa. */
