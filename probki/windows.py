@@ -8,9 +8,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, "probki")
+import os  # noqa: E402
+os.environ["CIASTEK_MODELE"] = "modele"
 import czytnik  # noqa: E402
-import pathlib  # noqa: E402
-czytnik.MODELE = pathlib.Path("modele")
 c = czytnik.wczytaj()
 random.seed(7)
 Z = [l.strip() for l in open("probki/kwestie.txt", encoding="utf-8")]
