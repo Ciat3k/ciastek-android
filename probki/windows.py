@@ -12,18 +12,18 @@ import os  # noqa: E402
 os.environ["CIASTEK_MODELE"] = "modele"
 import czytnik  # noqa: E402
 c = czytnik.wczytaj()
-random.seed(7)
+random.seed(21)
 Z = [l.strip() for l in open("probki/kwestie.txt", encoding="utf-8")]
 Z = [z for z in Z if 6 < len(z) < 46]
 random.shuffle(Z)
 GRUPY = ["aą", "eę", "cć", "nń", "oó", "sś", "zżź", "ltłfi", "AĄ", "CĆ", "SŚ", "ZŻŹ", "LŁ", "EĘ", "OÓ"]
 ile = 0
-for i, z in enumerate(Z[:330]):
-    a = np.random.RandomState(i)
+for i, z in enumerate(Z[:400]):
+    a = np.random.RandomState(i + 900)
     o = Image.fromarray(a.randint(0, 255, (5, 9, 3), "u1")).resize((1024, 100), Image.BICUBIC)
     n = Image.fromarray(a.randint(0, 255, (25, 256, 3), "u1")).resize((1024, 100)).filter(ImageFilter.GaussianBlur(2))
     o = Image.blend(o, n, .12)
-    f = ImageFont.truetype(["arial.ttf", "segoeui.ttf", "verdana.ttf"][i % 3], [26, 30, 34][(i // 3) % 3])
+    f = ImageFont.truetype(["arial.ttf", "segoeui.ttf", "verdana.ttf"][(i + 1) % 3], [25, 29, 35][(i // 3) % 3])
     d = ImageDraw.Draw(o)
     sz = d.textlength(z, font=f)
     if sz > 990:
@@ -51,5 +51,5 @@ for i, z in enumerate(Z[:330]):
         zn = c.znaki[m[t]]
         okno = p[max(0, t - 1):e + 2].max(0)
         g = next((g for g in GRUPY if zn in g), "")
-        wy.append([zn, round(float(okno[m[t]]), 3), {q: round(float(okno[c.znaki.index(q)]), 4) for q in g if q != zn and okno[c.znaki.index(q)] > .0005}])
+        wy.append([zn, round(float(okno[m[t]]), 3), {q: round(float(okno[c.znaki.index(q)]), 8) for q in g if q != zn and okno[c.znaki.index(q)] > 1e-7}])
     print("WYNIK", json.dumps([z, wy], ensure_ascii=False))
