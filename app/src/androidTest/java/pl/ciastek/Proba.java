@@ -69,6 +69,9 @@ public final class Proba extends Instrumentation {
             p.mow("Co ty tu robisz? Ja tylko… Nieważne.", 1.18f);
             for (int i = 0; i < 300 && kwestie.get() < 2; i++) SystemClock.sleep(100);
             pisz("powiedziane kwestie: " + kwestie + " z 2");
+            for (int i = 0; i < 300 && EkranService.ja == null; i++) SystemClock.sleep(200);
+            EkranService e = EkranService.ja;
+            pisz("patrzenie przed awariami: " + (e != null));
             for (int proba = 1; proba < 4; proba++) {
                 for (android.app.ActivityManager.RunningAppProcessInfo x : ((android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getRunningAppProcesses())
                     if (x.processName.endsWith(":lektor")) android.os.Process.sendSignal(x.pid, 11);
@@ -84,8 +87,7 @@ public final class Proba extends Instrumentation {
                 pisz("glos po awarii: " + (kwestie.get() > bylo));
                 SystemClock.sleep(proba == 2 ? 0 : 5000);
             }
-            EkranService e = EkranService.ja;
-            pisz("patrzenie: " + (e != null));
+            pisz("patrzenie po 3 awariach: " + (e != null && EkranService.ja == e));
             int dobre = 0;
             if (e != null) for (int i = 0; i < 1200; i++) {
                 long s = SystemClock.elapsedRealtime();

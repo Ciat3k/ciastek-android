@@ -34,8 +34,6 @@ jobs:
           sleep 20
           adb install -g app/build/outputs/apk/pelna/release/*.apk
           adb install app/build/outputs/apk/androidTest/pelna/release/*.apk
-          adb shell settings put secure enabled_accessibility_services pl.ciastek/pl.ciastek.EkranService
-          adb shell settings put secure accessibility_enabled 1
-          sleep 3
+          (sleep 15; adb shell settings put secure enabled_accessibility_services pl.ciastek/pl.ciastek.EkranService; adb shell settings put secure accessibility_enabled 1) &
           timeout 1200 adb shell am instrument -w pl.ciastek.test/pl.ciastek.Proba | sed 's/^/WYNIK /'
-          adb logcat -d | grep -E "FATAL|F DEBUG|AndroidRuntime" | head -60 | sed 's/^/LOGCAT /'
+          adb logcat -d | grep -E "FATAL|F DEBUG|AndroidRuntime" | grep -v "AndroidRuntime:" | grep -E "FATAL|Cmdline|signal" | head -30 | sed 's/^/LOGCAT /'
