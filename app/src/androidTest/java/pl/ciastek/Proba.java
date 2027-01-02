@@ -69,19 +69,36 @@ public final class Proba extends Instrumentation {
             p.mow("Co ty tu robisz? Ja tylko… Nieważne.", 1.18f);
             for (int i = 0; i < 300 && kwestie.get() < 2; i++) SystemClock.sleep(100);
             pisz("powiedziane kwestie: " + kwestie + " z 2");
-            for (String z : new String[]{"Ostrzegalam że te opary go dorwa.", "Musiał za cietbie zapłacić!", "W koñcu to moja rodzina.", "Ostrzegalam że te opary go dorwậ", "Raz siệ zdarzyło, Że pies zesrał mu się na trawnik.", "siệ", "ậ", "Widzę coś żywė ħ ő ű ưş", "Ждём 你好 😀 ok", "Wziełam te ¶§ rzeczy « tak »"}) {
-                int b = kwestie.get(), a = awarie.get();
-                for (int j = 0; j < 4 && awarie.get() == a; j++) {
-                    p.mow(z, 1.18f);
-                    for (int i = 0; i < 150 && kwestie.get() <= b + j && awarie.get() == a; i++) SystemClock.sleep(100);
-                }
-                SystemClock.sleep(1500);
-                pisz((awarie.get() > a ? "WYWROTKA" : "ok") + " powiedziane " + (kwestie.get() - b) + ": " + z);
-                if (awarie.get() > a) {
-                    czytaj(p, "Wstaje");
-                    SystemClock.sleep(6000);
-                }
+            com.k2fsa.sherpa.onnx.OfflineTtsConfig u = new com.k2fsa.sherpa.onnx.OfflineTtsConfig();
+            File f = new File(c.getFilesDir(), "lektor/meski_wg_glos");
+            u.getModel().getVits().setModel(new File(f, "model.onnx").getPath());
+            u.getModel().getVits().setTokens(new File(f, "tokens.txt").getPath());
+            u.getModel().getVits().setDataDir(new File(f, "espeak-ng-data").getPath());
+            u.getModel().setNumThreads(4);
+            com.k2fsa.sherpa.onnx.OfflineTts glos = new com.k2fsa.sherpa.onnx.OfflineTts(null, u);
+            java.util.Random los = new java.util.Random(5);
+            String smieci = "ậệạẹớőōñćşţžšøßþðưđầủ+=#@&*()[]{}<>|\\/0123456789.,;:?!…-–'\"lIiıjłtf  ";
+            List<String> zdania = new java.util.ArrayList<>();
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(getContext().getAssets().open("kwestie.txt"), "UTF-8"))) {
+                for (String l; (l = r.readLine()) != null; ) if (!l.startsWith("#") && l.length() > 3) zdania.add(l);
             }
+            int ile = 0;
+            long koniec = SystemClock.elapsedRealtime() + 420_000;
+            for (int tura = 1; tura < 9 && SystemClock.elapsedRealtime() < koniec; tura++) for (String z : zdania) {
+                if (SystemClock.elapsedRealtime() > koniec) break;
+                StringBuilder s = new StringBuilder(z);
+                for (int i = 0; i < tura * 2; i++) {
+                    int g = los.nextInt(s.length());
+                    if (los.nextInt(4) == 0 && s.length() > 4) s.deleteCharAt(g);
+                    else s.setCharAt(g, smieci.charAt(los.nextInt(smieci.length())));
+                }
+                if (tura % 2 == 1) s.append(smieci.charAt(los.nextInt(25)));
+                String t2 = GlosLektora.bezpieczny(s.toString());
+                Log.i("PROBA", "mowie: " + t2);
+                for (Uczucia.Kawalek k : Uczucia.podziel(t2)) Uczucia.zagraj(glos.generate(k.tekst, 0, 1.6f).getSamples(), 22050, k, true);
+                if (++ile % 200 == 0) pisz("popsute napisy: " + ile);
+            }
+            pisz("popsute napisy razem: " + ile + ", bez wywrotki");
             p.zamknij();
             Awarie.zapisz(c);
             pisz("DZIENNIK\n" + Dziennik.czytaj());
