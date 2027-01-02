@@ -24,7 +24,6 @@ final class Uczucia {
     private static final Pattern ZDZIWIENIE = Pattern.compile("(?iu)(?:że |no |ale )?(?:co|serio|naprawdę|poważnie|czyżby|jak to|żartujesz|zwariował\\p{L}*|oszalał\\p{L}*|że jak|doprawdy|na serio)|(?:co ty|co wy|co ja) .*|co (?:jest|do) (?:kurwy|diabła|cholery|licha|chuja)|co to ma być");
     private static final Pattern SMUTEK = Pattern.compile("(?iu).*(?:^|[^\\p{L}])(?:przepraszam|żegnaj\\p{L}*|niestety|umarł\\p{L}*|zmarł\\p{L}*|nie żyje|nie żyją|umiera\\p{L}*|tęsknię|tęskni\\p{L}*|wybacz|przykro|pogrzeb\\p{L}*|smutn\\p{L}*|płaka\\p{L}*|płacz\\p{L}*|samotn\\p{L}*|straciłe?a?m|nie ma go już|nie ma jej już|nie mogę bez ciebie|boję się)(?:$|[^\\p{L}]).*");
     private static final Pattern GROZBA = Pattern.compile("(?iu).*(?:^|[^\\p{L}])(?:pożałuje\\p{L}*|zabiję|zajebię|zatłukę|ukatrupię|rozwalę|zniszczę cię|ostrzegam|ostatni raz mówię|zapłacisz za|zapłacicie za|nie radzę|zginiesz|zginiecie|zakopię|wykończę|dorwę|połamię|odetnę ci|obetnę ci|utnę ci|urwę ci|powybijam|nie ręczę|policzymy się|nie żyjesz|już po tobie)(?:$|[^\\p{L}]).*");
-    private static final Pattern MILO = Pattern.compile("(?iu)(?:dzięki|dziękuję|hej|cześć|siema|dobra|dobrze|super|świetnie|jasne|pewnie|brawo|miło|proszę|witaj\\p{L}*|dzień dobry|dobranoc|na zdrowie|gratul\\p{L}*|no pewka|tak|okej|wszystkiego|smacznego|powodzenia)(?:$|[^\\p{L}]).*");
 
     /** Dzieli kwestię na zdania. Zwykłe sąsiednie zdania zostają razem, bo tak brzmią naturalniej. */
     static List<Kawalek> podziel(String t) {
@@ -45,9 +44,7 @@ final class Uczucia {
                 } else u = "pytanie";
                 z = sam + "?";
             } else if (s.contains("!")) {
-                u = "krzyk";
-                sila = MILO.matcher(sam).matches() ? .4 : 1;
-                z = sam + "!";
+                z = sam + "!";                                       // zwykły głos: krzyk brzmiał nienaturalnie, a "!" często nim nie jest
             } else if (s.contains("…") || s.contains("..")) {
                 u = "urwane";
                 z = sam + "...";
@@ -62,7 +59,7 @@ final class Uczucia {
 
     /** Ile razy szybciej albo wolniej niż zwykle. Gdy lektor goni film, nie zwalnia. */
     static float tempo(Kawalek k, float zwykle) {
-        double d = k.uczucie.equals("urwane") ? -.17 : k.uczucie.equals("smutek") ? -.19 : k.uczucie.equals("groza") ? -.15 : k.uczucie.equals("krzyk") ? .04 : 0;
+        double d = k.uczucie.equals("urwane") ? -.17 : k.uczucie.equals("smutek") ? -.19 : k.uczucie.equals("groza") ? -.15 : 0;
         return (float) (d < 0 && zwykle > 1.3f ? zwykle : zwykle * (1 + d * k.sila));
     }
 
@@ -74,7 +71,7 @@ final class Uczucia {
     /** x: dźwięk od -1 do 1, bez ciszy na brzegach. ostatni: po nim nie trzeba przerwy. */
     static short[] zagraj(float[] wej, int hz, Kawalek k, boolean ostatni) {
         float[] x = przytnij(wej, hz);
-        double s = k.sila, dl = x.length / (double) hz, glosno = .72;
+        double s = k.sila, dl = x.length / (double) hz, glosno = .88;
         int cisza = ostatni ? 0 : hz / 10;
         switch (k.uczucie) {
             case "urwane": {
@@ -91,13 +88,6 @@ final class Uczucia {
                 x = jasniej(zmienTon(x, hz, koncowka(.5, dl, 1 + .1 * s, 1 + .7 * s)), hz, .4 * s);
                 glosno += .2 * s;
                 break;
-            case "krzyk": {
-                x = jasniej(zmienTon(x, hz, u -> 1 + s * (.3 + .1 * Math.sin(Math.PI * Math.min(1, u * 1.3)))), hz, 1.3 * s);
-                double szczyt = szczyt(x), a = 1 + 1.6 * s;
-                for (int i = 0; i < x.length; i++) x[i] = (float) (Math.tanh(x[i] / szczyt * a) / Math.tanh(a));
-                glosno += .26 * s;
-                break;
-            }
             case "smutek":
                 x = zmienTon(x, hz, u -> 1 - s * (.05 + .08 * u));
                 glosno -= .16 * s;
