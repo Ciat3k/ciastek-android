@@ -90,7 +90,7 @@ class Slownik:
     """Poprawia slowa zle odczytane z ekranu: 'Nozco' to 'No co', a 'siestad' to 'sie stad'. Rusza tylko slowa, ktorych po polsku nie ma."""
     PODOBNE = [set("iltjłfí1"), set("oceaęóąć0dhb"), set("rpnmvuńk"), set("gqyj"), set("zsżźś")]
     KONCOWKI = set("by byś my mi nie ci ją na go mu ty bym byście aby ta to te li ny wy ne ach cie cię a i u o w z".split())     # 'garazami' to nie 'garaza mi'
-    OBCE = str.maketrans("àèìòùåøæâîêôûëïșțşţöäüšžčđỷýÂÎÊÔÛËÏȘȚŞŢÖÄÜŠŽČÝçß", "aeiouaóeaieoueiststóąuśżćdyyAIEOUEISTSTÓĄUŚŻĆYęś")
+    OBCE = str.maketrans("àèìòùåøæâîêôûëïșțşţöäüšžčđỷýÂÎÊÔÛËÏȘȚŞŢÖÄÜŠŽČÝçßậạăệẹěėñňőōỏớộọāēıħřťďľĺğűů", "aeiouaóeaieoueiststóąuśżćdyyAIEOUEISTSTÓĄUŚŻĆYęśąąąęęęęńńóóóóóóaeihrtdłlguu")
     PRZEDROSTKI = set("po pod prze przy nad od na za do wy roz bez ob".split())
     PARY = [x.split(">") for x in "rm>m nm>m rn>m rń>ń rn>n łt>ł tł>ł łl>ł lł>ł h>ł ł>h ii>i lj>j il>ł vv>w wv>w zv>z ll>l śś>ś".split()]
     LITERY = "aąbcćdeęfghijklłmnńoóprsśtuwyzźż"
@@ -123,7 +123,7 @@ class Slownik:
             return w if w in "iwzoau" and not ostro else None
         return w if m < ((150 if ostro else 3000 if w.endswith('ć') else 400) if len(w) < 4 else 3000 if len(w) == 4 else 60000) else None
 
-    SKLEJONE = dict(x.split("=") for x in "aty=a ty;aco=a co;onim=o nim;oniej=o niej;znim=z nim;znimi=z nimi;znią=z nią;wnim=w nim;wgrę=w grę;wogóle=w ogóle;ijestem=i jestem;toma=to ma;tonie=to nie;ito=i to;ico=i co;ajak=a jak;lle=ile;iest=jest;cheę=chcę;choę=chcę;sip=się;sle=się;sięo=się;lo=i o;le=ile;anie=a nie;sa=są;wasnie=właśnie;waśnie=właśnie;wiaśnie=właśnie;wiasnie=właśnie;własnie=właśnie;sięe=się;coš=coś".split(";"))
+    SKLEJONE = dict(x.split("=") for x in "aty=a ty;aco=a co;onim=o nim;oniej=o niej;znim=z nim;znimi=z nimi;znią=z nią;wnim=w nim;wgrę=w grę;wogóle=w ogóle;ijestem=i jestem;toma=to ma;tonie=to nie;ito=i to;ico=i co;ajak=a jak;lle=ile;iest=jest;cheę=chcę;choę=chcę;sip=się;sle=się;sięo=się;slę=się;nle=nie;ldę=idę;poco=po co;pojco=po co;naprawdą=naprawdę;lo=i o;le=ile;anie=a nie;sa=są;wasnie=właśnie;waśnie=właśnie;wiaśnie=właśnie;wiasnie=właśnie;własnie=właśnie;sięe=się;coš=coś".split(";"))
 
     def _z_el(self, s):
         """'l' czesto wychodzi zamiast 'ł', a czasem 't', takze kilka razy w jednym slowie."""

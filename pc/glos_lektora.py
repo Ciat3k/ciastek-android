@@ -1,5 +1,6 @@
 """Lokalny glos lektora (Piper, numer 4 z tabletu): dziala bez internetu, wymawia obce imiona i dodaje uczucia. Te same wzory co w aplikacji na Androida."""
 import re
+import unicodedata
 import tarfile
 import threading
 import wave
@@ -230,11 +231,23 @@ def dodaj_uczucie(x, hz, u, s, ostatni):
     return np.concatenate([x / max(.01, np.abs(x).max()) * glosno, np.zeros(int(hz * cisza))])
 
 
+def bezpieczny(t):
+    """Same polskie litery, cyfry i zwykle znaki. Silnik glosu potrafi sie wywrocic razem z programem na obcej literze, np. na "ậ"."""
+    from lektor import Slownik
+    wynik = []
+    for z in t.translate(Slownik.OBCE).replace("’", "'").replace("–", "-").replace("—", "-"):
+        if z not in "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ…":
+            z = unicodedata.normalize("NFD", z)[0]
+            z = z if z.isascii() and (z.isalnum() or z in " .,;:?!'%-") else " "
+        wynik.append(z)
+    return " ".join("".join(wynik).split())
+
+
 def nagraj(tekst, plik, tempo=1.18):
     """Zapisuje kwestie do wav. Zwraca (plik, 0, dlugosc w sekundach)."""
     import numpy as np
     from piper import SynthesisConfig
-    kawalki, hz, l = [], 22050, podziel(tekst)
+    kawalki, hz, l = [], 22050, podziel(bezpieczny(tekst))
     for i, (t, u, s) in enumerate(l):
         wolniej = TEMPO.get(u, 0) * s if tempo < 1.3 else 0      # gdy goni film, nie zwalnia
         with _zamek:
