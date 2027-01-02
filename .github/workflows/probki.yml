@@ -1,29 +1,17 @@
-name: Probki glosow lektora
+name: Probki lektora na Windows
 on:
   push:
     branches: [main]
     paths: [".github/workflows/probki.yml", "probki/**"]
 permissions:
-  contents: write
+  contents: read
 jobs:
   probki:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - run: pip install "sherpa-onnx<2" soundfile
-      - run: python probki/probki.py
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: probki
-          path: wynik
-      - name: Plik do posluchania
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mv "wynik/Glosy lektora.mp3" Uczucia-lektora.mp3
-          gh release create probki-lektora Uczucia-lektora.mp3 --prerelease --title "Próbki głosów lektora" --notes "Siedem darmowych polskich głosów Piper." || gh release upload probki-lektora Uczucia-lektora.mp3 --clobber
+          python-version: "3.14"
+      - run: pip install -r pc/wymagania.txt numpy
+      - run: pip download rapidocr --no-deps -d ro; python -X utf8 probki/windows.py
